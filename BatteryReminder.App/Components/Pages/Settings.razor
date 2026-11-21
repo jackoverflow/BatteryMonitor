@@ -1,8 +1,10 @@
 @page "/settings"
 @using BatteryReminder.App.Data
 @using BatteryReminder.Core.Models
+@using BatteryReminder.Core.Services
 @inject IDatabaseService DatabaseService
 @inject NavigationManager NavigationManager
+@inject IStartupService StartupService
 
 <h1>Settings</h1>
 
@@ -42,6 +44,22 @@ else
             <label for="cooldown" class="form-label">Cooldown Minutes</label>
             <input type="number" class="form-control" id="cooldown" @bind="_settings.CooldownMinutes" min="0" max="60" required />
             <div class="form-text">Minimum time between alerts if state fluctuates (0-60)</div>
+        </div>
+
+        <hr class="my-3" />
+
+        <h5>System Integration</h5>
+
+        <div class="mb-3 form-check">
+            <input type="checkbox" class="form-check-input" id="minimizeToTray" @bind="_settings.MinimizeToTray" />
+            <label class="form-check-label" for="minimizeToTray">Minimize to System Tray on Close</label>
+            <div class="form-text">When checked, clicking the window close button hides the app to the system tray instead of exiting.</div>
+        </div>
+
+        <div class="mb-3 form-check">
+            <input type="checkbox" class="form-check-input" id="launchAtStartup" @bind="_settings.LaunchAtStartup" />
+            <label class="form-check-label" for="launchAtStartup">Launch at Windows Startup</label>
+            <div class="form-text">Automatically start Battery Monitor when Windows starts.</div>
         </div>
 
         <button type="submit" class="btn btn-primary" disabled="@_isSaving">@(_isSaving ? "Saving..." : "Save")</button>
@@ -88,6 +106,10 @@ else
         try
         {
             await DatabaseService.SaveSettingsAsync(_settings);
+            
+            // Apply startup setting immediately
+            await StartupService.SetLaunchAtStartupAsync(_settings.LaunchAtStartup);
+            
             _message = "Settings saved successfully!";
             _messageClass = "alert-success";
             _showMessage = true;

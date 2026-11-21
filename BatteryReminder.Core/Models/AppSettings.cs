@@ -23,4 +23,10 @@ public class AppSettings
 
     [DefaultValue(5)]
     public int CooldownMinutes { get; set; }
+
+    [DefaultValue(true)]
+    public bool MinimizeToTray { get; set; }
+
+    [DefaultValue(false)]
+    public bool LaunchAtStartup { get; set; }
 }
