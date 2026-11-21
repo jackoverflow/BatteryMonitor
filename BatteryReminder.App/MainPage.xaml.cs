@@ -11,6 +11,9 @@ public partial class MainPage : ContentPage
     private readonly IDatabaseService? _databaseService;
     private readonly IStartupService? _startupService;
 
+    public Command ShowWindowCommand { get; }
+    public Command ExitCommand { get; }
+
     // Parameterless constructor for fallback
     public MainPage() : this(null, null, null)
     {
@@ -27,7 +30,11 @@ public partial class MainPage : ContentPage
         _databaseService = databaseService;
         _startupService = startupService;
 
+        ShowWindowCommand = new Command(() => _windowService?.Show());
+        ExitCommand = new Command(() => System.Environment.Exit(0));
+
         Loaded += OnLoaded;
+        BindingContext = this;
     }
 
     private async void OnLoaded(object? sender, EventArgs e)

@@ -1,6 +1,7 @@
-using BatteryReminder.App.Data;
 using BatteryReminder.Core.Services;
+using BatteryReminder.App.Data;
 using Microsoft.Maui.Controls;
+using MauiWindow = Microsoft.Maui.Controls.Window;
 
 namespace BatteryReminder.App.Platforms.Windows.Services;
 
@@ -9,7 +10,7 @@ public class WindowsTrayService : IDisposable
     private readonly IWindowService _windowService;
     private readonly IDatabaseService _databaseService;
     private readonly IStartupService _startupService;
-    private Window? _window;
+    private MauiWindow? _window;
 
     public WindowsTrayService(
         IWindowService windowService,
@@ -21,15 +22,14 @@ public class WindowsTrayService : IDisposable
         _startupService = startupService;
     }
 
-    public void Initialize(Window window)
+    public void Initialize(MauiWindow window)
     {
         _window = window;
-        // TODO: Implement system tray with H.NotifyIcon when API is clarified
-        // For now, the window hide/show and startup features work
+        // Tray icon is initialized in App.xaml.cs using native H.NotifyIcon
     }
 
     public void Dispose()
     {
-        // Cleanup tray icon when implemented
+        // Cleanup if needed
     }
 }

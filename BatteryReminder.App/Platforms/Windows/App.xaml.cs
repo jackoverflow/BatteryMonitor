@@ -3,6 +3,8 @@ using Microsoft.Extensions.DependencyInjection;
 using System;
 using System.Threading;
 using BatteryReminder.App.Platforms.Windows.Services;
+using H.NotifyIcon;
+using Microsoft.UI.Xaml.Controls;
 
 namespace BatteryReminder.App.WinUI;
 
@@ -13,6 +15,7 @@ public partial class App : MauiWinUIApplication
 {
     private static Mutex? _singleInstanceMutex;
     private WindowsTrayService? _trayService;
+    private TaskbarIcon? _trayIcon;
 
     /// <summary>
     /// Initializes the singleton application object.  This is the first line of authored code
@@ -52,6 +55,32 @@ public partial class App : MauiWinUIApplication
                 _trayService = services.GetRequiredService<WindowsTrayService>();
                 _trayService.Initialize(mauiWindow);
             }
+        }
+
+        // Initialize the native H.NotifyIcon TaskbarIcon (basic version without context menu)
+        InitializeNativeTrayIcon();
+    }
+
+    private void InitializeNativeTrayIcon()
+    {
+        try
+        {
+            _trayIcon = new TaskbarIcon
+            {
+                ToolTipText = "Battery Monitor",
+                IconSource = "ms-appx:///appiconfg.svg"
+            };
+
+            _trayIcon.DoubleClickCommand = new Microsoft.Maui.Controls.Command(() => 
+            {
+                var services = IPlatformApplication.Current?.Services;
+                var windowService = services?.GetService<BatteryReminder.Core.Services.IWindowService>();
+                windowService?.Show();
+            });
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[TrayIcon] Failed to initialize: {ex.Message}");
         }
     }
 }
