@@ -9,6 +9,11 @@ public static class MauiProgram
 {
     public static MauiApp CreateMauiApp()
     {
+        AppDomain.CurrentDomain.UnhandledException += (sender, args) =>
+        {
+            Console.WriteLine($"[GLOBAL] Unhandled Exception: {args.ExceptionObject}");
+        };
+
         var builder = MauiApp.CreateBuilder();
         builder
             .UseMauiApp<App>()

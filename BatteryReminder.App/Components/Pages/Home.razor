@@ -7,126 +7,286 @@
 @inject IReminderStateService ReminderService
 @inject IDatabaseService DatabaseService
 @inject INotificationService NotificationService
+@inject IStartupService StartupService
 
-@if (!string.IsNullOrEmpty(_notificationError))
+@try
 {
-    <div style="background-color: #ff4d4d; color: white; padding: 15px; margin-bottom: 20px; border-radius: 5px; font-weight: bold; text-align: center;">
-        ⚠ TOAST ERROR: @_notificationError
+    @if (!string.IsNullOrEmpty(_notificationError))
+    {
+        <div class="alert">
+            <span>⚠</span> TOAST ERROR: @_notificationError
+        </div>
+    }
+
+    @if (!string.IsNullOrEmpty(_initError))
+    {
+        <div class="alert">
+            <span>⚠</span> Initialization Error: @_initError
+        </div>
+    }
+
+    <div class="card">
+        <h3 class="card-title">Battery Status</h3>
+        @if (_batteryState != null)
+        {
+            <div class="batt-row">
+                <span class="batt-pct">@_batteryState.ChargeLevel%</span>
+                <span class="batt-label">Battery Level</span>
+            </div>
+            <div class="batt-track">
+                <div class="batt-fill @GetFillClass()" style="width: @(_batteryState?.ChargeLevel ?? 0)%"></div>
+            </div>
+            <span class="pill @(_batteryState.PowerSource == "AC" ? "ac" : "")">
+                @(_batteryState.PowerSource == "AC" ? "⚡ Plugged in" : "🔋 On battery")
+            </span>
+            <div class="muted">Last updated: @_batteryState.LastUpdated.ToLocalTime().ToString("HH:mm:ss")</div>
+            @if (_isAlertState && _settings?.ShowDesktopNotification == true)
+            {
+                <div class="alert">
+                    <span>⚠</span> Plug in your charger
+                </div>
+            }
+        }
+        else
+        {
+            <div class="muted">Loading battery state...</div>
+        }
+    </div>
+
+    @if (_settings != null)
+    {
+        <div class="card">
+            <h3 class="card-title">Settings</h3>
+            @if (_isLoading)
+            {
+                <div class="muted" style="text-align:center;padding:20px">Loading settings...</div>
+            }
+            else
+            {
+                @if (_showMessage)
+                {
+                    <div class="alert alert--@_messageClass">
+                        @_message
+                    </div>
+                }
+
+                <div class="slider-row">
+                    <label style="min-width:120px">Alert threshold</label>
+                    <input type="range" min="5" max="50" step="5" @bind="_settings.ThresholdPercentage" @bind:event="oninput" />
+                    <span class="slider-val">@_settings.ThresholdPercentage%</span>
+                </div>
+
+                <div class="slider-row">
+                    <label style="min-width:120px">Cooldown</label>
+                    <input type="range" min="0" max="30" step="1" @bind="_settings.CooldownMinutes" @bind:event="oninput" />
+                    <span class="slider-val">@_settings.CooldownMinutes min</span>
+                </div>
+
+                <div class="row">
+                    <label>Monitoring Enabled</label>
+                    <span class="switch"><input type="checkbox" @bind="_settings.IsMonitoringEnabled" /><span class="sl"></span></span>
+                </div>
+
+                <div class="row">
+                    <label>Desktop Notifications</label>
+                    <span class="switch"><input type="checkbox" @bind="_settings.ShowDesktopNotification" /><span class="sl"></span></span>
+                </div>
+
+                <div class="row">
+                    <label>Play Sound</label>
+                    <span class="switch"><input type="checkbox" @bind="_settings.PlaySound" /><span class="sl"></span></span>
+                </div>
+
+                <div class="row">
+                    <label>Minimize to Tray</label>
+                    <span class="switch"><input type="checkbox" @bind="_settings.MinimizeToTray" /><span class="sl"></span></span>
+                </div>
+
+                <div class="row">
+                    <label>Launch at Startup</label>
+                    <span class="switch"><input type="checkbox" @bind="_settings.LaunchAtStartup" /><span class="sl"></span></span>
+                </div>
+
+                <div class="btn-row">
+                    <button type="button" class="btn" @onclick="HandleSave" disabled="@_isSaving">
+                        @(_isSaving ? "Saving..." : "Save")
+                    </button>
+                </div>
+            }
+        </div>
+    }
+    else
+    {
+        <div class="card">
+            <h3 class="card-title">Settings</h3>
+            <div class="muted" style="text-align:center;padding:20px">Loading settings...</div>
+        </div>
+    }
+}
+catch (Exception ex)
+{
+    <div style="padding: 20px; color: red; font-family: monospace;">
+        <h3>REAL ERROR:</h3>
+        <p>@ex.Message</p>
+        <pre>@ex.StackTrace</pre>
     </div>
 }
-
-<h1>Battery Dashboard</h1>
-
-<div class="row mb-4">
-    <div class="col-md-6">
-        <div class="card @(_isAlertState ? "border-danger" : "")">
-            <div class="card-header @(_isAlertState ? "bg-danger text-white" : "bg-success text-white")">
-                <h4 class="mb-0">@(_isAlertState ? "⚠ CHARGE YOUR LAPTOP" : "✓ Battery OK")</h4>
-            </div>
-            <div class="card-body">
-                <div class="row">
-                    <div class="col-6 text-center">
-                        <div class="display-4 @(_batteryState.ChargeLevel <= 20 ? "text-danger" : "")">@_batteryState.ChargeLevel%</div>
-                        <div class="text-muted">Battery Level</div>
-                    </div>
-                    <div class="col-6 text-center">
-                        <div class="display-4 @(_batteryState.PowerSource == "Battery" ? "text-warning" : "text-primary")">@_batteryState.PowerSource</div>
-                        <div class="text-muted">Power Source</div>
-                    </div>
-                </div>
-                <div class="mt-2 text-muted small">
-                    Last updated: @_batteryState.LastUpdated.ToLocalTime().ToString("HH:mm:ss")
-                </div>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-6">
-        <div class="card">
-            <div class="card-header">
-                <h5 class="mb-0">Settings Summary</h5>
-            </div>
-            <div class="card-body">
-                <dl class="row mb-0">
-                    <dt class="col-sm-6">Alert Threshold</dt>
-                    <dd class="col-sm-6">@_settings.ThresholdPercentage%</dd>
-                    <dt class="col-sm-6">Monitoring</dt>
-                    <dd class="col-sm-6">@(_settings.IsMonitoringEnabled ? "Enabled" : "Disabled")</dd>
-                    <dt class="col-sm-6">Desktop Notifications</dt>
-                    <dd class="col-sm-6">@(_settings.ShowDesktopNotification ? "On" : "Off")</dd>
-                    <dt class="col-sm-6">Play Sound</dt>
-                    <dd class="col-sm-6">@(_settings.PlaySound ? "On" : "Off")</dd>
-                    <dt class="col-sm-6">Cooldown</dt>
-                    <dd class="col-sm-6">@_settings.CooldownMinutes min</dd>
-                    <dt class="col-sm-6">Minimize to Tray</dt>
-                    <dd class="col-sm-6">@(_settings.MinimizeToTray ? "On" : "Off")</dd>
-                    <dt class="col-sm-6">Launch at Startup</dt>
-                    <dd class="col-sm-6">@(_settings.LaunchAtStartup ? "On" : "Off")</dd>
-                </dl>
-            </div>
-        </div>
-    </div>
-</div>
 
 @code {
     private BatteryReminder.Core.Models.BatteryState _batteryState = new();
     private AppSettings _settings = new();
     private bool _isAlertState = false;
     private string? _notificationError;
+    private string? _initError;
+    private bool _isLoading = true;
+    private bool _isSaving = false;
+    private bool _showMessage = false;
+    private string _message = string.Empty;
+    private string _messageClass = "success";
 
     protected override async Task OnInitializedAsync()
     {
-        _settings = await DatabaseService.GetSettingsAsync();
-        BatteryService.StateChanged += OnBatteryStateChanged;
-        BatteryService.StartMonitoring();
-        
-        _batteryState = BatteryService.CurrentState;
-        
-        // Evaluate on startup to catch already-low battery
-        var startupResult = ReminderService.EvaluateState(_batteryState.ChargeLevel, _batteryState.PowerSource, _settings);
-        if (startupResult == EvaluationResult.AlertRequired && _settings.ShowDesktopNotification)
+        try
         {
-            TryRaiseAlert(_batteryState);
+            _initError = null;
+            _settings = await DatabaseService.GetSettingsAsync();
+            _isLoading = false;
+            
+            BatteryService.StateChanged += OnBatteryStateChanged;
+            BatteryService.StartMonitoring();
+            
+            _batteryState = BatteryService.CurrentState;
+            
+            // Evaluate on startup to catch already-low battery
+            var startupResult = ReminderService.EvaluateState(_batteryState.ChargeLevel, _batteryState.PowerSource, _settings);
+            if (startupResult == EvaluationResult.AlertRequired && _settings?.ShowDesktopNotification == true)
+            {
+                TryRaiseAlert(_batteryState);
+            }
+            
+            EvaluateAlertState();
         }
-        
-        EvaluateAlertState();
+        catch (Exception ex)
+        {
+            _initError = ex.Message;
+            _isLoading = false;
+            Console.WriteLine($"[Home.razor] CRITICAL ERROR in OnInitializedAsync: {ex}");
+        }
     }
 
-    private void OnBatteryStateChanged(object sender, BatteryReminder.Core.Models.BatteryState e)
+    private async void OnBatteryStateChanged(object sender, BatteryReminder.Core.Models.BatteryState e)
     {
-        _batteryState = e;
-        var result = EvaluateAlertState();
-        
-        if (result == EvaluationResult.AlertRequired && _settings.ShowDesktopNotification)
+        try
         {
-            TryRaiseAlert(_batteryState);
+            if (_settings == null) return;
+
+            _batteryState = e;
+            var result = EvaluateAlertState();
+            
+            if (result == EvaluationResult.AlertRequired && _settings?.ShowDesktopNotification == true)
+            {
+                TryRaiseAlert(_batteryState);
+            }
+            
+            await InvokeAsync(() => StateHasChanged());
         }
-        
-        InvokeAsync(StateHasChanged);
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[Home.razor] ERROR in OnBatteryStateChanged: {ex}");
+        }
     }
 
     private EvaluationResult EvaluateAlertState()
     {
-        var result = ReminderService.EvaluateState(_batteryState.ChargeLevel, _batteryState.PowerSource, _settings);
-        _isAlertState = result == EvaluationResult.AlertRequired || result == EvaluationResult.AlreadyAlerting;
-        return result;
+        try
+        {
+            var result = ReminderService.EvaluateState(_batteryState.ChargeLevel, _batteryState.PowerSource, _settings);
+            _isAlertState = result == EvaluationResult.AlertRequired || result == EvaluationResult.AlreadyAlerting;
+            return result;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[Home.razor] ERROR in EvaluateAlertState: {ex}");
+            return EvaluationResult.NoAction;
+        }
     }
 
     private void TryRaiseAlert(BatteryReminder.Core.Models.BatteryState state)
     {
-        if (NotificationService is WindowsNotificationService wns)
+        try
         {
-            wns.ShowBatteryAlert(state.ChargeLevel, _settings.ThresholdPercentage, _settings.PlaySound);
-            _notificationError = wns.LastError ?? "";
+            if (NotificationService is WindowsNotificationService wns)
+            {
+                wns.ShowBatteryAlert(state.ChargeLevel, _settings?.ThresholdPercentage ?? 20, _settings?.PlaySound ?? false);
+                _notificationError = wns.LastError ?? "";
+            }
+            else
+            {
+                NotificationService.ShowBatteryAlert(state.ChargeLevel, _settings?.ThresholdPercentage ?? 20, _settings?.PlaySound ?? false);
+            }
         }
-        else
+        catch (Exception ex)
         {
-            NotificationService.ShowBatteryAlert(state.ChargeLevel, _settings.ThresholdPercentage, _settings.PlaySound);
+            Console.WriteLine($"[Home.razor] ERROR in TryRaiseAlert: {ex}");
+        }
+    }
+
+    private string GetFillClass()
+    {
+        try
+        {
+            var level = _batteryState?.ChargeLevel ?? 100;
+            var threshold = _settings?.ThresholdPercentage ?? 20;
+            if (level <= threshold) return "bad";
+            if (level <= threshold + 10) return "warn";
+            return "";
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[Home.razor] ERROR in GetFillClass: {ex}");
+            return "";
+        }
+    }
+
+    private async Task HandleSave()
+    {
+        try
+        {
+            _isSaving = true;
+            _showMessage = false;
+
+            await DatabaseService.SaveSettingsAsync(_settings);
+            
+            // Apply startup setting immediately
+            await StartupService.SetLaunchAtStartupAsync(_settings?.LaunchAtStartup ?? false);
+            
+            _message = "Settings saved successfully!";
+            _messageClass = "success";
+            _showMessage = true;
+        }
+        catch (Exception ex)
+        {
+            _message = $"Failed to save settings: {ex.Message}";
+            _messageClass = "danger";
+            _showMessage = true;
+            Console.WriteLine($"[Home.razor] ERROR in HandleSave: {ex}");
+        }
+        finally
+        {
+            _isSaving = false;
         }
     }
 
     public void Dispose()
     {
-        BatteryService.StateChanged -= OnBatteryStateChanged;
-        BatteryService.StopMonitoring();
+        try
+        {
+            BatteryService.StateChanged -= OnBatteryStateChanged;
+            BatteryService.StopMonitoring();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[Home.razor] ERROR in Dispose: {ex}");
+        }
     }
 }

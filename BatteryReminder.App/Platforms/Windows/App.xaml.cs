@@ -1,4 +1,5 @@
-﻿using Microsoft.UI.Xaml;
+﻿using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml;
 using Microsoft.Extensions.DependencyInjection;
 using System;
 using System.IO;
@@ -7,6 +8,7 @@ using System.Threading;
 using BatteryReminder.App.Platforms.Windows.Services;
 using H.NotifyIcon;
 using Microsoft.UI.Xaml.Controls;
+using Windows.Graphics;
 
 namespace BatteryReminder.App.WinUI;
 
@@ -58,6 +60,9 @@ public partial class App : MauiWinUIApplication
 
         base.OnLaunched(args);
 
+        // Configure native window size and position
+        ConfigureNativeWindow();
+
         // Initialize tray service after the main window is created
         var mauiWindow = Microsoft.Maui.Controls.Application.Current?.Windows[0];
         if (mauiWindow != null)
@@ -72,6 +77,49 @@ public partial class App : MauiWinUIApplication
 
         // Initialize the native H.NotifyIcon TaskbarIcon (basic version without context menu)
         InitializeNativeTrayIcon();
+    }
+
+    private void ConfigureNativeWindow()
+    {
+        try
+        {
+            var window = Microsoft.Maui.Controls.Application.Current?.Windows[0];
+            if (window?.Handler?.PlatformView is Microsoft.UI.Xaml.Window nativeWindow)
+            {
+                var appWindow = nativeWindow.AppWindow;
+                if (appWindow != null)
+                {
+                    const int width = 820;
+                    const int height = 600;
+                    const int minWidth = 760;
+                    const int minHeight = 560;
+
+                    // Set fixed size
+                    appWindow.Resize(new SizeInt32(width, height));
+
+                    // Set minimum size via presenter
+                    var presenter = appWindow.Presenter as OverlappedPresenter;
+                    if (presenter != null)
+                    {
+                        presenter.IsResizable = true;
+                    }
+
+                    // Center on primary display
+                    var displayArea = DisplayArea.Primary;
+                    if (displayArea != null)
+                    {
+                        var workArea = displayArea.WorkArea;
+                        int x = workArea.X + (workArea.Width - width) / 2;
+                        int y = workArea.Y + (workArea.Height - height) / 2;
+                        appWindow.MoveAndResize(new RectInt32(x, y, width, height));
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[Window] Failed to configure native window: {ex.Message}");
+        }
     }
 
     private void InitializeNativeTrayIcon()

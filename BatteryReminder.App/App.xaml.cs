@@ -17,6 +17,6 @@ public partial class App : Application
             mainPage = services.GetService<MainPage>();
         }
         
-        return new Window(mainPage ?? new MainPage()) { Title = "BatteryReminder.App" };
+        return new Window(mainPage ?? new MainPage()) { Title = "Battery Reminder" };
     }
 }
