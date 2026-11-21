@@ -1,5 +1,133 @@
 ﻿@page "/"
+@using BatteryReminder.Core.Services
+@using BatteryReminder.Core.Models
+@using BatteryReminder.App.Services
+@using BatteryReminder.App.Data
+@inject IBatteryMonitorService BatteryService
+@inject IReminderStateService ReminderService
+@inject IDatabaseService DatabaseService
 
-<h1>Hello, world!</h1>
+<h1>Battery Dashboard</h1>
 
-Welcome to your new app.
+<div class="row mb-4">
+    <div class="col-md-6">
+        <div class="card @(_isAlertState ? "border-danger" : "")">
+            <div class="card-header @(_isAlertState ? "bg-danger text-white" : "bg-success text-white")">
+                <h4 class="mb-0">@(_isAlertState ? "⚠ CHARGE YOUR LAPTOP" : "✓ Battery OK")</h4>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-6 text-center">
+                        <div class="display-4 @(_batteryState.ChargeLevel <= 20 ? "text-danger" : "")">@_batteryState.ChargeLevel%</div>
+                        <div class="text-muted">Battery Level</div>
+                    </div>
+                    <div class="col-6 text-center">
+                        <div class="display-4 @(_batteryState.PowerSource == "Battery" ? "text-warning" : "text-primary")">@_batteryState.PowerSource</div>
+                        <div class="text-muted">Power Source</div>
+                    </div>
+                </div>
+                <div class="mt-2 text-muted small">
+                    Last updated: @_batteryState.LastUpdated.ToLocalTime().ToString("HH:mm:ss")
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">Settings Summary</h5>
+            </div>
+            <div class="card-body">
+                <dl class="row mb-0">
+                    <dt class="col-sm-6">Alert Threshold</dt>
+                    <dd class="col-sm-6">@_settings.ThresholdPercentage%</dd>
+                    <dt class="col-sm-6">Monitoring</dt>
+                    <dd class="col-sm-6">@(_settings.IsMonitoringEnabled ? "Enabled" : "Disabled")</dd>
+                    <dt class="col-sm-6">Desktop Notifications</dt>
+                    <dd class="col-sm-6">@(_settings.ShowDesktopNotification ? "On" : "Off")</dd>
+                    <dt class="col-sm-6">Play Sound</dt>
+                    <dd class="col-sm-6">@(_settings.PlaySound ? "On" : "Off")</dd>
+                    <dt class="col-sm-6">Cooldown</dt>
+                    <dd class="col-sm-6">@_settings.CooldownMinutes min</dd>
+                </dl>
+            </div>
+        </div>
+    </div>
+</div>
+
+#if DEBUG
+<div class="card mt-4 border-warning">
+    <div class="card-header bg-warning text-dark">
+        <h5 class="mb-0">🔧 Debug Panel (Fake Service Only)</h5>
+    </div>
+    <div class="card-body">
+        @if (BatteryService is FakeBatteryMonitorService fakeService)
+        {
+            <div class="mb-3">
+                <label class="form-label">Battery Level: @_debugChargeLevel%</label>
+                <input type="range" class="form-range" min="0" max="100" @bind="_debugChargeLevel" @bind:event="oninput" />
+            </div>
+            <div class="mb-3">
+                <label class="form-label">Power Source</label>
+                <select class="form-select" @bind="_debugPowerSource">
+                    <option value="Battery">Battery</option>
+                    <option value="AC">AC</option>
+                </select>
+            </div>
+            <button class="btn btn-warning" @onclick="ApplyDebugState">Apply to Fake Service</button>
+        }
+        else
+        {
+            <div class="alert alert-info mb-0">
+                Debug panel only works when <code>FakeBatteryMonitorService</code> is registered in <code>MauiProgram.cs</code>.
+                Currently using: <strong>@BatteryService.GetType().Name</strong>
+            </div>
+        }
+    </div>
+</div>
+#endif
+
+@code {
+    private BatteryReminder.Core.Models.BatteryState _batteryState = new();
+    private AppSettings _settings = new();
+    private bool _isAlertState = false;
+    private int _debugChargeLevel = 100;
+    private string _debugPowerSource = "AC";
+
+    protected override async Task OnInitializedAsync()
+    {
+        _settings = await DatabaseService.GetSettingsAsync();
+        BatteryService.StateChanged += OnBatteryStateChanged;
+        BatteryService.StartMonitoring();
+        
+        _batteryState = BatteryService.CurrentState;
+        EvaluateAlertState();
+    }
+
+    private void OnBatteryStateChanged(object sender, BatteryReminder.Core.Models.BatteryState e)
+    {
+        _batteryState = e;
+        EvaluateAlertState();
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void EvaluateAlertState()
+    {
+        var result = ReminderService.EvaluateState(_batteryState.ChargeLevel, _batteryState.PowerSource, _settings);
+        _isAlertState = result == EvaluationResult.AlertRequired;
+    }
+
+    private void ApplyDebugState()
+    {
+        if (BatteryService is FakeBatteryMonitorService fakeService)
+        {
+            fakeService.SimulateStateChange(_debugChargeLevel, _debugPowerSource);
+        }
+    }
+
+    public void Dispose()
+    {
+        BatteryService.StateChanged -= OnBatteryStateChanged;
+        BatteryService.StopMonitoring();
+    }
+}

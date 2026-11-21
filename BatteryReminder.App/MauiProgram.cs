@@ -1,4 +1,5 @@
 ﻿using BatteryReminder.App.Data;
+using BatteryReminder.App.Services;
 using BatteryReminder.Core.Services;
 using Microsoft.Extensions.Logging;
 
@@ -25,6 +26,13 @@ public static class MauiProgram
 
         builder.Services.AddSingleton<IDatabaseService, DatabaseService>();
         builder.Services.AddSingleton<IReminderStateService, ReminderStateService>();
+
+        // Battery Monitor Service Registration:
+        // - PRODUCTION: Use MauiBatteryMonitorService (real MAUI Battery API)
+        // - DEBUG/TESTING: Use FakeBatteryMonitorService (manual simulation via UI slider)
+        // Swap the line below to change implementations:
+        builder.Services.AddSingleton<IBatteryMonitorService, MauiBatteryMonitorService>();
+        // builder.Services.AddSingleton<IBatteryMonitorService, FakeBatteryMonitorService>();
 
         return builder.Build();
     }
