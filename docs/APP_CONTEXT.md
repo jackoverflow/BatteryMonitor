@@ -1,14 +1,25 @@
+**Yes, absolutely.** Adding a phased implementation plan to `APP_CONTEXT.md` is one of the highest-leverage changes you can make when working with AI coding assistants (especially free-tier models). 
+
+Without phases, an AI will attempt to generate the database, Blazor UI, hardware interop, notifications, and system tray logic all at once. This guarantees a non-compiling, hallucinated mess. With phases, you force the AI to work in **small, independently verifiable, compiling chunks**.
+
+Below is the **updated `APP_CONTEXT.md`**. I have made two critical architectural refinements based on our previous discussion to ensure AI success:
+1. Explicitly defined the **`Core` (plain .NET) vs. `App` (MAUI)** split in Section 2.
+2. Added **`H.NotifyIcon`** to the NuGet packages, as MAUI has no built-in system tray, and free models will otherwise hallucinate WinForms/WPF tray code.
+3. Added **Section 8: Phased Implementation Plan**, complete with "Definition of Done" for each step.
+
+---
+
 # APP_CONTEXT.md - Laptop Battery Charging Reminder
 
 ## 1. App Overview & Core Purpose
 
-This application is a desktop utility built with **Blazor Hybrid** (.NET MAUI) that monitors real-time laptop battery percentage and power state. Its primary purpose is to remind the user to plug in their charger when the battery drops to or below a configurable threshold (e.g., 20% or 30%).
+This application is a desktop utility built with **.NET MAUI Blazor Hybrid** that monitors real-time laptop battery percentage and power state. Its primary purpose is to remind the user to plug in their charger when the battery drops to or below a configurable threshold (e.g., 20% or 30%).
 
 ### Key Behaviors
 *   **Threshold-Based Alerting:** Triggers a desktop notification when `BatteryLevel <= TargetThreshold` AND `PowerSource == Battery` (discharging).
 *   **Anti-Spam / Cycle Management:** Prevents repeated notification spam within a single discharge cycle. Once an alert is fired, it will not fire again until the battery is plugged in or charged above the threshold.
 *   **State Reset:** Automatically resets the alert state when the charger is plugged in (`PowerSource == AC`) or when the battery level rises above the `TargetThreshold`.
-*   **Background & Startup:** Supports optional launch-at-startup and background-friendly behavior (minimizing to the system tray or running as a hidden background window) to ensure continuous monitoring without UI intrusion.
+*   **Background & Startup:** Supports optional launch-at-startup and background-friendly behavior (minimizing to the system tray) to ensure continuous monitoring without UI intrusion.
 
 ---
 
@@ -16,59 +27,56 @@ This application is a desktop utility built with **Blazor Hybrid** (.NET MAUI) t
 
 ### Target Platform
 *   **Primary:** Windows Desktop (Windows 10/11).
-*   **Secondary:** Cross-platform desktop portability (macOS, Linux) is architecturally supported via .NET MAUI, but Windows-specific notification APIs will be prioritized for the initial release.
+*   **Secondary:** Cross-platform desktop portability (macOS, Linux) is architecturally supported via .NET MAUI, but Windows-specific notification/tray APIs will be prioritized for the initial release.
 
-### Architectural Layers
-The application strictly enforces a separation of concerns:
+### Architectural Layers (Strict Separation of Concerns)
+To ensure fast, deterministic AI-assisted development and testability, the solution is split into two distinct projects:
 
-1.  **UI Layer (Razor Components / CSS):**
-    *   Live battery status dashboard (percentage, charging state, time estimates).
-    *   Settings panel (threshold configuration, notification toggles, sound preferences).
-    *   Reminder history/log view.
-2.  **Application / Service Layer (C#):**
-    *   **Battery Monitoring Service:** Listens to native battery events and manages fallback polling.
-    *   **Reminder State Machine:** Evaluates battery state against rules, manages cooldowns, and prevents duplicate alerts.
-    *   **Notification Dispatcher:** Abstracts the underlying OS notification APIs (Windows Toasts, etc.).
-3.  **Data / Persistence Layer (SQLite):**
-    *   Stores user preferences (thresholds, toggles).
-    *   Stores optional audit/history logs of battery events and reminder triggers.
+1.  **`BatteryReminder.Core` (Plain .NET Class Library, e.g., .NET 8/9):**
+    *   **Zero MAUI dependencies.** 
+    *   Contains the `ReminderStateService` (state machine), `AppSettings` model, and `IBatteryMonitorService` interface.
+    *   Enables rapid `xUnit` testing of business logic without hardware emulators or slow MAUI build loops.
+2.  **`BatteryReminder.App` (.NET MAUI Blazor Hybrid Project):**
+    *   **UI Layer (Razor Components / CSS):** Live battery status dashboard, settings panel, reminder history.
+    *   **Platform Services:** Concrete implementations of `IBatteryMonitorService` (using `Microsoft.Maui.Devices.Battery`), `INotificationService` (Windows Toasts), and System Tray management.
+    *   **Data Layer:** SQLite persistence via `sqlite-net-pcl`, stored in the app's designated data directory.
 
 ---
 
 ## 3. Tech Stack
 
 *   **Framework & UI:** .NET 8/9 MAUI Blazor Hybrid, C#, Razor Components, HTML5/CSS3.
-*   **Native Device APIs:** 
-    *   `Microsoft.Maui.Devices.Battery` (`ChargeLevel`, `PowerSource`, `EnergySaverStatus`, `BatteryInfoChanged` event).
-    *   `Microsoft.Maui.ApplicationModel` (for lifecycle and startup management).
-*   **Local Database:** **SQLite** (via `sqlite-net-pcl`), stored locally in the app's designated data directory.
-*   **Notifications:** Windows Toast Notifications (via `Microsoft.Toolkit.Uwp.Notifications`).
+*   **Native Device APIs:** `Microsoft.Maui.Devices.Battery` (`ChargeLevel`, `PowerSource`, `BatteryInfoChanged` event).
+*   **Local Database:** SQLite (via `sqlite-net-pcl` and `SQLitePCLRaw.bundle_green`).
+*   **Notifications:** Windows Toast Notifications (via `Microsoft.Toolkit.Uwp.Notifications` or modern WinRT equivalents).
+*   **System Tray:** `H.NotifyIcon` (MAUI-compatible, prevents AI from hallucinating WinForms/WPF `NotifyIcon`).
 
 ---
 
 ## 4. Required .NET / NuGet Packages & Setup
 
 ### NuGet Packages
-Run the following commands in the root of the MAUI project:
+Run the following commands in the respective projects:
 
 ```bash
-# SQLite for local data persistence
+# In BatteryReminder.Core (if using a separate test project)
+dotnet add package xunit
+dotnet add package Moq # or NSubstitute
+
+# In BatteryReminder.App (MAUI Project)
 dotnet add package sqlite-net-pcl
 dotnet add package SQLitePCLRaw.bundle_green
-
-# Windows Toast Notifications (Desktop)
 dotnet add package Microsoft.Toolkit.Uwp.Notifications
-
-# Community Toolkit for MAUI (Optional, for advanced UI/Tray behaviors)
-dotnet add package CommunityToolkit.Maui
+dotnet add package H.NotifyIcon.Maui # For system tray functionality
 ```
 
 ### Service Registration & Initialization (`MauiProgram.cs`)
 
 ```csharp
 using Microsoft.Extensions.Logging;
-using BatteryReminder.Services;
-using BatteryReminder.Data;
+using BatteryReminder.Core.Services;
+using BatteryReminder.App.Services;
+using BatteryReminder.App.Data;
 
 namespace BatteryReminder;
 
@@ -81,7 +89,8 @@ public static class MauiProgram
             .ConfigureFonts(fonts =>
             {
                 fonts.AddFont("OpenSans-Regular.ttf", "OpenSansRegular");
-            });
+            })
+            .UseHNotifyIcon(); // Initialize H.NotifyIcon
 
         builder.Services.AddMauiBlazorWebView();
 
@@ -91,11 +100,13 @@ public static class MauiProgram
 #endif
 
         // Register Data Layer
-        builder.Services.AddSingleton<DatabaseService>();
+        builder.Services.AddSingleton<IDatabaseService, DatabaseService>();
 
-        // Register Application/Service Layer
-        builder.Services.AddSingleton<IBatteryMonitorService, BatteryMonitorService>();
+        // Register Application/Service Layer (Core logic)
         builder.Services.AddSingleton<IReminderStateService, ReminderStateService>();
+        
+        // Register Platform Services (App layer)
+        builder.Services.AddSingleton<IBatteryMonitorService, WindowsBatteryMonitorService>();
         builder.Services.AddSingleton<INotificationService, WindowsNotificationService>();
 
         return builder.Build();
@@ -147,11 +158,8 @@ public class ReminderLog
     public int Id { get; set; }
     
     public DateTime Timestamp { get; set; }
-    
     public int BatteryLevel { get; set; }
-    
     public string PowerSource { get; set; } // "Battery" or "AC"
-    
     public string Action { get; set; } // e.g., "AlertTriggered", "StateReset"
 }
 ```
@@ -162,24 +170,25 @@ public class ReminderLog
 
 ### Sleep / Hibernation Jumps
 *   **Scenario:** Laptop sleeps at 28%, wakes up at 9%. The `BatteryInfoChanged` event might not fire for the intermediate drop.
-*   **Resolution:** Implement a fallback `PeriodicTimer` (e.g., every 60 seconds) that forces a state evaluation. Additionally, detect system time jumps; if the elapsed time between the last check and current time is significantly larger than the timer interval, trigger an immediate forced evaluation.
+*   **Resolution:** Implement a fallback `PeriodicTimer` (e.g., every 60 seconds) that forces a state evaluation. Detect system time jumps; if elapsed time since the last check is significantly larger than the timer interval, trigger an immediate forced evaluation.
 
 ### Plug / Unplug Transitions
 *   **Scenario:** User plugs in at 19%, alert fires. User unplugs at 19.5%.
-*   **Resolution:** The state machine must strictly evaluate `PowerSource`. If `PowerSource == AC`, the `HasAlertedInCurrentCycle` flag is immediately reset to `false`, but no alert is fired. If it drops back to `Battery` and is still `<= Threshold`, the alert can fire again (subject to cooldown).
+*   **Resolution:** The state machine strictly evaluates `PowerSource`. If `PowerSource == AC`, the `HasAlertedInCurrentCycle` flag is immediately reset to `false`, but no alert is fired. If it drops back to `Battery` and is still `<= Threshold`, the alert can fire again (subject to cooldown).
 
 ### Inaccurate or Unavailable Telemetry
 *   **Scenario:** Desktop PC or VM where `Battery.ChargeLevel` returns `-1` (unsupported).
 *   **Resolution:** On startup, check `Battery.PowerSource` and `Battery.ChargeLevel`. If telemetry is unavailable, gracefully disable the monitoring service and display a "Hardware Not Supported" message in the UI. Do not crash or throw unhandled exceptions.
 
-### Preventing Duplicate Alerts
-*   **Rule:** An alert is only valid if:
-    1. `IsMonitoringEnabled == true`
-    2. `BatteryLevel <= ThresholdPercentage`
-    3. `PowerSource == PowerSource.Battery`
-    4. `HasAlertedInCurrentCycle == false`
-    5. `TimeSinceLastAlert >= CooldownMinutes`
-*   **Reset Condition:** `HasAlertedInCurrentCycle` is set to `true` immediately after firing. It is reset to `false` ONLY when `PowerSource == PowerSource.AC` OR `BatteryLevel > ThresholdPercentage`.
+### Preventing Duplicate Alerts (State Machine Rules)
+An alert is only valid if ALL of the following are true:
+1. `IsMonitoringEnabled == true`
+2. `BatteryLevel <= ThresholdPercentage`
+3. `PowerSource == PowerSource.Battery`
+4. `HasAlertedInCurrentCycle == false`
+5. `TimeSinceLastAlert >= CooldownMinutes`
+
+**Reset Condition:** `HasAlertedInCurrentCycle` is set to `true` immediately after firing. It is reset to `false` **ONLY** when `PowerSource == PowerSource.AC` OR `BatteryLevel > ThresholdPercentage`.
 
 ---
 
@@ -187,18 +196,51 @@ public class ReminderLog
 
 ### Maintaining this Document
 *   **Single Source of Truth:** `APP_CONTEXT.md` must be updated whenever the architecture, NuGet packages, database schema, or core state machine logic changes.
-*   **AI Assistants:** When generating code, AI assistants must strictly adhere to the interfaces, namespaces, and state machine rules defined in this document. Do not invent new architectural layers without updating this file first.
+*   **AI Assistants:** When generating code, AI assistants must strictly adhere to the interfaces, namespaces, and state machine rules defined here. Do not invent new architectural layers without updating this file first.
 
 ### C# & .NET Conventions
-*   **Naming:** Use PascalCase for classes, methods, and properties. Use camelCase for local variables and method parameters. Use `_camelCase` for private fields.
-*   **Async/Await:** All I/O operations (SQLite reads/writes, file system access) must be asynchronous. Always pass and respect `CancellationToken` in long-running services (like the battery monitor).
-*   **Dependency Injection:** All services must be injected via interfaces (e.g., `IBatteryMonitorService`) to ensure testability. Do not use static singletons for business logic.
+*   **Naming:** PascalCase for classes, methods, properties. camelCase for local variables/parameters. `_camelCase` for private fields.
+*   **Async/Await:** All I/O operations (SQLite, file system) must be asynchronous. Respect `CancellationToken` in long-running services.
+*   **Dependency Injection:** All services must be injected via interfaces. No static singletons for business logic.
 
 ### Testability Guidelines
-*   Keep the `ReminderStateService` completely decoupled from UI and Native APIs. It should accept raw battery data (percentage, power source) as inputs and return state change decisions. This allows for 100% unit test coverage of the state machine without mocking hardware.
-*   Abstract the SQLite database behind an `IDatabaseService` interface so in-memory SQLite or mock repositories can be used during testing.
+*   Keep `ReminderStateService` completely decoupled from UI and Native APIs. It should accept raw battery data (percentage, power source) as inputs and return state change decisions. This allows for 100% unit test coverage of the state machine without mocking hardware.
+*   Provide a `FakeBatteryMonitorService` in the App project for UI debugging, allowing manual simulation of battery drain/charge via a debug slider.
 
 ### UI / Blazor Conventions
 *   Keep Razor components (`*.razor`) focused purely on rendering and user interaction. 
-*   Business logic must not exist in `@code` blocks within Razor files. Delegate all logic to injected C# services.
-*   Use CSS isolation (`*.razor.css`) for component-specific styling to prevent global CSS leakage.
+*   Business logic must not exist in `@code` blocks. Delegate all logic to injected C# services.
+*   Use CSS isolation (`*.razor.css`) for component-specific styling.
+
+---
+
+## 8. Phased Implementation Plan
+
+*AI Assistants: Execute these phases sequentially. Do not skip ahead. Each phase must result in a compiling, verifiable state before proceeding to the next.*
+
+### Phase 0: Foundation & Core Logic (No UI/Hardware)
+*   **Scope:** Create `BatteryReminder.Core` class library. Implement `AppSettings`, `ReminderLog`, `IReminderStateService`, and the state machine logic. Create `xUnit` tests for the state machine (threshold triggers, cycle reset, cooldowns).
+*   **Definition of Done:** `dotnet test` passes 100%. No MAUI references exist in the Core project.
+
+### Phase 1: MAUI Shell & Data Persistence
+*   **Scope:** Create `BatteryReminder.App`. Set up `sqlite-net-pcl`, `IDatabaseService`, and the basic Blazor layout. Build a Settings UI that reads/writes to SQLite. 
+*   **Definition of Done:** App runs. Settings UI successfully saves and loads the threshold percentage across app restarts.
+
+### Phase 2: Hardware Integration & Debugging
+*   **Scope:** Implement `WindowsBatteryMonitorService` using `Microsoft.Maui.Devices.Battery`. Implement `FakeBatteryMonitorService` with a debug UI slider. Wire the state machine to listen to the battery service.
+*   **Definition of Done:** UI displays live, accurate battery percentage and power state. Simulating a drop below the threshold via the Fake Service correctly triggers the state machine's "Alert Required" flag.
+
+### Phase 3: Notification Delivery
+*   **Scope:** Implement `WindowsNotificationService` using `Microsoft.Toolkit.Uwp.Notifications`. Connect the state machine's "Alert Required" event to trigger this service.
+*   **Definition of Done:** When the Fake Service simulates a threshold breach, a native Windows Toast notification appears exactly once per cycle.
+
+### Phase 4: Background & System Integration
+*   **Scope:** Integrate `H.NotifyIcon.Maui`. Implement "minimize to tray" behavior. Configure Windows launch-at-startup (via Registry or StartupTask, depending on MSIX/unpackaged decision). Enforce single-instance execution.
+*   **Definition of Done:** App minimizes to tray (not taskbar). Right-clicking tray icon shows "Exit" and "Settings". App survives a system reboot if "Launch at Startup" is enabled.
+
+---
+
+### Why this phased approach works with AI:
+1. **Prevents Context Overload:** The AI only has to hold ~2-3 files in context per phase.
+2. **Fast Feedback Loop:** Phase 0 relies on `xUnit`, which runs in milliseconds, allowing the AI to self-correct logic errors instantly without waiting for a MAUI build.
+3. **Isolates Failure Modes:** If the Windows Toast notification fails (Phase 3), you know the Core logic and SQLite (Phases 0-2) are already solid and don't need to be rewritten.
