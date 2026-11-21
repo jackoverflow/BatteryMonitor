@@ -6,6 +6,7 @@
 @inject IBatteryMonitorService BatteryService
 @inject IReminderStateService ReminderService
 @inject IDatabaseService DatabaseService
+@inject INotificationService NotificationService
 
 <h1>Battery Dashboard</h1>
 
@@ -83,6 +84,13 @@
                 Currently using: <strong>@BatteryService.GetType().Name</strong>
             </div>
         }
+
+        <hr class="my-3" />
+
+        <div class="mb-3">
+            <button class="btn btn-secondary" @onclick="SendTestNotification">📬 Send Test Notification</button>
+            <span class="text-muted ms-2">Tests the toast mechanism independently of battery logic</span>
+        </div>
     </div>
 </div>
 #endif
@@ -107,14 +115,21 @@
     private void OnBatteryStateChanged(object sender, BatteryReminder.Core.Models.BatteryState e)
     {
         _batteryState = e;
-        EvaluateAlertState();
+        var result = EvaluateAlertState();
+        
+        if (result == EvaluationResult.AlertRequired && _settings.ShowDesktopNotification)
+        {
+            NotificationService.ShowBatteryAlert(_batteryState.ChargeLevel, _settings.ThresholdPercentage);
+        }
+        
         InvokeAsync(StateHasChanged);
     }
 
-    private void EvaluateAlertState()
+    private EvaluationResult EvaluateAlertState()
     {
         var result = ReminderService.EvaluateState(_batteryState.ChargeLevel, _batteryState.PowerSource, _settings);
-        _isAlertState = result == EvaluationResult.AlertRequired;
+        _isAlertState = result == EvaluationResult.AlertRequired || result == EvaluationResult.AlreadyAlerting;
+        return result;
     }
 
     private void ApplyDebugState()
@@ -123,6 +138,11 @@
         {
             fakeService.SimulateStateChange(_debugChargeLevel, _debugPowerSource);
         }
+    }
+
+    private void SendTestNotification()
+    {
+        NotificationService.ShowTestNotification();
     }
 
     public void Dispose()

@@ -72,13 +72,13 @@ public class ReminderStateServiceTests
     }
 
     [Fact]
-    public void EvaluateState_NoAlert_WhenAlreadyAlertedInCurrentCycle()
+    public void EvaluateState_AlreadyAlerting_WhenAlreadyAlertedInCurrentCycle()
     {
         _service.EvaluateState(20, "Battery", _defaultSettings);
 
         var result = _service.EvaluateState(15, "Battery", _defaultSettings);
 
-        Assert.Equal(EvaluationResult.NoAction, result);
+        Assert.Equal(EvaluationResult.AlreadyAlerting, result);
     }
 
     [Fact]
@@ -124,7 +124,7 @@ public class ReminderStateServiceTests
     }
 
     [Fact]
-    public void EvaluateState_CooldownRespected_WhenTimeSinceLastAlertLessThanCooldown()
+    public void EvaluateState_CooldownRespected_ReturnsAlreadyAlerting_WhenTimeSinceLastAlertLessThanCooldown()
     {
         var settings = new AppSettings
         {
@@ -139,7 +139,7 @@ public class ReminderStateServiceTests
 
         var result = _service.EvaluateState(15, "Battery", settings);
 
-        Assert.Equal(EvaluationResult.NoAction, result);
+        Assert.Equal(EvaluationResult.AlreadyAlerting, result);
     }
 
     [Fact]

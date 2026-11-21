@@ -6,7 +6,8 @@ public enum EvaluationResult
 {
     NoAction,
     AlertRequired,
-    StateReset
+    StateReset,
+    AlreadyAlerting
 }
 
 public interface IReminderStateService

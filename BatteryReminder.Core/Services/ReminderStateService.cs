@@ -42,7 +42,7 @@ public class ReminderStateService : IReminderStateService
                 var timeSinceLastAlert = DateTime.UtcNow - _lastAlertTime.Value;
                 if (timeSinceLastAlert.TotalMinutes < settings.CooldownMinutes)
                 {
-                    return EvaluationResult.NoAction;
+                    return EvaluationResult.AlreadyAlerting;
                 }
             }
 

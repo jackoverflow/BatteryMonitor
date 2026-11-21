@@ -26,6 +26,7 @@ public static class MauiProgram
 
         builder.Services.AddSingleton<IDatabaseService, DatabaseService>();
         builder.Services.AddSingleton<IReminderStateService, ReminderStateService>();
+        builder.Services.AddSingleton<INotificationService, WindowsNotificationService>();
 
         // Battery Monitor Service Registration:
         // - PRODUCTION: Use MauiBatteryMonitorService (real MAUI Battery API)
