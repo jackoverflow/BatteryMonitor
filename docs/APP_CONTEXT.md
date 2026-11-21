@@ -1,358 +1,437 @@
-# APP_CONTEXT.md - Laptop Battery Charging Reminder
+# Application Context
 
-## Document Status
-- **Status**: Planned baseline
-- **Created**: 2026-11-21
-- **Last updated**: 2026-11-21
-- **Verified against implementation**: No
-- **Next review trigger**: After initial project setup
+## 1. Document Purpose
 
----
+This document provides a verified baseline context for AI coding assistants working on the BattMon project. It defines the project's architecture, conventions, and rules for safe, consistent changes. Future AI assistants must read this document before proposing or implementing any changes.
 
-## 1. AI Coding Rules
-Write rules future AI assistants must follow:
+## 2. Project Identity
 
-- Read APP_CONTEXT.md before planning or implementing changes.
+| Property | Value |
+|----------|-------|
+| **Project Name** | BattMon (BatteryReminder) |
+| **Description** | A .NET MAUI Blazor Hybrid desktop utility that monitors laptop battery percentage and power state, reminding users to plug in their charger when battery drops to or below a configurable threshold. |
+| **Primary Business Problem** | Laptop users need automated, configurable low-battery reminders with anti-spam logic, startup/tray integration, and persistent settings. |
+| **Primary Users** | Windows 10/11 laptop users (single-user local desktop utility). |
+| **Current Status** | Core functionality implemented and tested. Phases 0-4 complete per original plan. UI consolidated to single-page dashboard. |
+| **Repository Root** | `C:\Users\piole\source\repos\BattMon` |
+
+## 3. Technology Stack
+
+| Area | Technology | Version | Evidence or Location |
+|------|------------|---------|---------------------|
+| Language | C# | 12+ (nullable enabled) | `BatteryReminder.Core.csproj`, `BatteryReminder.App.csproj` |
+| Framework | .NET MAUI Blazor Hybrid | .NET 10 (App), .NET 8 (Core) | `BatteryReminder.App.csproj`, `BatteryReminder.Core.csproj` |
+| UI | Razor Components, HTML5/CSS3 | Pure CSS (no frameworks) | `wwwroot/app.css`, `Components/Pages/Home.razor` |
+| Backend/API | N/A (local desktop app) | N/A | No API layer |
+| Database | SQLite | `sqlite-net-pcl` 1.11.285 | `BatteryReminder.App.csproj`, `Data/DatabaseService.cs` |
+| Authentication | None | N/A | No auth implementation |
+| Testing | xUnit | 2.5.3 | `BatteryReminder.Core.Tests.csproj` |
+| Build Tools | MSBuild, MAUI XAML Source Gen | `MauiXamlInflator=SourceGen` | `BatteryReminder.App.csproj` |
+| Hosting/Deployment | Windows unpackaged desktop | Windows 10.0.17763+ | `BatteryReminder.App.csproj` |
+
+## 4. Repository Structure
+
+```
+BattMon/
+├── BatteryReminder.Core/              # Plain .NET 8 Class Library (zero MAUI deps)
+│   ├── Models/                        # AppSettings, BatteryState, ReminderLog
+│   ├── Services/                      # IReminderStateService, ReminderStateService, IBatteryMonitorService
+│   └── BatteryReminder.Core.csproj
+├── BatteryReminder.Core.Tests/        # xUnit test project (net8.0)
+│   └── Services/ReminderStateServiceTests.cs
+├── BatteryReminder.App/               # MAUI Blazor Hybrid Project (net10.0)
+│   ├── Data/                          # IDatabaseService, DatabaseService (SQLite)
+│   ├── Services/                      # Platform implementations (MauiBatteryMonitorService, WindowsNotificationService, etc.)
+│   ├── Platforms/Windows/             # WinUI-specific: App.xaml.cs, WindowsWindowService, WindowsStartupService, WindowsTrayService
+│   ├── Components/
+│   │   ├── Layout/MainLayout.razor    # App header + two-column CSS grid
+│   │   └── Pages/Home.razor           # Single-page dashboard + settings
+│   ├── wwwroot/
+│   │   ├── app.css                    # Fluent-inspired CSS (design tokens)
+│   │   └── index.html                 # Blazor WebView host
+│   ├── MauiProgram.cs                 # DI container setup
+│   ├── App.xaml.cs                    # Window title = "Battery Reminder"
+│   └── BatteryReminder.App.csproj
+├── docs/APP_CONTEXT.md                # This document
+├── BatteryReminder.Core.csproj
+├── BatteryReminder.App.csproj
+├── BatteryReminder.Core.Tests.csproj
+└── BattMon.slnx                       # Solution file (references missing BattMon.csproj)
+```
+
+**Note**: Duplicate `Platforms/`, `App.xaml.cs`, `MauiProgram.cs` exist at root level but `BatteryReminder.App/` versions are the active ones used by the project.
+
+## 5. Architecture Overview
+
+### Overall Architecture
+Clean separation between platform-agnostic core logic (`.NET 8` class library) and MAUI platform implementation (`.NET 10` Blazor Hybrid app).
+
+### Major Layers and Modules
+1. **Core** (`BatteryReminder.Core`): State machine, models, interfaces — zero MAUI dependencies
+2. **App** (`BatteryReminder.App`): MAUI Blazor Hybrid, platform services, UI components, DI setup
+3. **Platform** (`Platforms/Windows`): WinUI window sizing, AUMID, tray icon, registry startup
+
+### UI-to-Backend Communication
+- Blazor components inject services via DI
+- Services communicate via events (`StateChanged`) and direct method calls
+- No HTTP API layer
+
+### Data Flow
+```
+Battery.BatteryInfoChanged (MAUI) 
+  → MauiBatteryMonitorService.UpdateState() 
+  → StateChanged event 
+  → Home.razor.OnBatteryStateChanged() 
+  → ReminderStateService.EvaluateState() 
+  → EvaluationResult 
+  → WindowsNotificationService.ShowBatteryAlert() 
+  → ToastNotificationManager (AUMID)
+```
+
+### Business Rule Location
+- **Core**: `ReminderStateService.EvaluateState()` — anti-spam, cooldown, cycle management
+- **App**: `MauiBatteryMonitorService.MapPowerSource()` — MAUI enum to string mapping
+
+### Validation Location
+- **Core**: State machine enforces alert conditions
+- **App**: `Home.razor` guards nulls, `DatabaseService` creates defaults
+
+### Authentication and Authorization Flow
+None implemented. Single-user local desktop utility.
+
+### External Services
+- Windows Toast Notification system (via `ToastNotificationManager`)
+- Windows Registry (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`)
+- MAUI Essentials Battery API
+
+### Background Jobs or Scheduled Processes
+- Battery monitoring via `Battery.BatteryInfoChanged` event (system-driven)
+- **Documented but not implemented**: 60-second `PeriodicTimer` fallback for sleep/wake jumps
+
+## 6. Core Domain Concepts
+
+### AppSettings
+- **Purpose**: User preferences persisted to SQLite
+- **Definition**: `BatteryReminder.Core/Models/AppSettings.cs`
+- **Relationships**: Single active record (Id PK)
+- **Business Rules**: 
+  - `ThresholdPercentage` default 20, range 5-50 per UI slider
+  - `CooldownMinutes` default 5, range 0-30 per UI slider
+  - Boolean flags for feature toggles
+- **Status Values**: N/A (configuration only)
+- **Constraints**: SQLite `[DefaultValue]` attributes; no validation attributes on model
+
+### ReminderLog
+- **Purpose**: Audit trail for alert events
+- **Definition**: `BatteryReminder.Core/Models/ReminderLog.cs`
+- **Relationships**: Independent audit table; linked via Timestamp
+- **Business Rules**: Insert-only; ordered by Timestamp desc
+- **Status Values**: Action string (e.g., "AlertTriggered", "StateReset")
+- **Constraints**: `[PrimaryKey, AutoIncrement]` on Id
+
+### BatteryState
+- **Purpose**: Runtime battery telemetry
+- **Definition**: `BatteryReminder.Core/Models/BatteryState.cs`
+- **Relationships**: Transient runtime object from battery service
+- **Business Rules**: 
+  - `ChargeLevel`: 0-100 (from MAUI 0.0-1.0)
+  - `PowerSource`: "Battery", "AC", or "Unknown"
+  - `LastUpdated`: UTC timestamp
+- **Constraints**: Plain C# class, no persistence attributes
+
+### EvaluationResult (Enum)
+- **Purpose**: State machine decision output
+- **Definition**: `BatteryReminder.Core/Services/IReminderStateService.cs`
+- **Values**: 
+  - `NoAction` — conditions not met
+  - `AlertRequired` — fire notification (new alert)
+  - `AlreadyAlerting` — in cooldown, suppress
+  - `StateReset` — cycle ended (AC plugged or charged above threshold)
+
+### ReminderStateService (State Machine)
+- **Purpose**: Anti-spam alert logic with cycle management
+- **Definition**: `BatteryReminder.Core/Services/ReminderStateService.cs`
+- **Internal State**: `_hasAlertedInCurrentCycle` (bool), `_lastAlertTime` (DateTime?)
+- **Rules**:
+  1. Alert only if: monitoring enabled AND level ≤ threshold AND on battery AND not already alerted AND cooldown elapsed
+  2. Reset cycle when: AC plugged OR level > threshold
+  3. Cooldown: configurable minutes between alerts during same cycle
+
+## 7. Main Workflows
+
+### Workflow: Battery Monitoring & Alerting
+- **Actor**: System (battery hardware) → User
+- **Starting Condition**: App running, monitoring enabled
+- **Main Steps**:
+  1. MAUI `Battery.BatteryInfoChanged` fires
+  2. `MauiBatteryMonitorService` maps to `BatteryState`, fires `StateChanged`
+  3. `Home.razor` calls `ReminderStateService.EvaluateState()`
+  4. State machine returns `EvaluationResult`
+  5. If `AlertRequired`: `WindowsNotificationService.ShowBatteryAlert()`
+  6. Toast appears via explicit `ToastNotifier` with AUMID
+- **Expected Result**: Toast notification appears once per discharge cycle when threshold breached
+- **Important Validations**: 
+  - Monitoring enabled
+  - Level ≤ threshold
+  - Power source == Battery
+  - Not already alerted this cycle
+  - Cooldown elapsed
+- **Failure Cases**: 
+  - AUMID not registered → toast silently fails
+  - Battery API unsupported → returns -1 (not handled)
+- **Relevant Files**: 
+  - `BatteryReminder.App/Services/MauiBatteryMonitorService.cs`
+  - `BatteryReminder.Core/Services/ReminderStateService.cs`
+  - `BatteryReminder.App/Services/WindowsNotificationService.cs`
+  - `BatteryReminder.App/Components/Pages/Home.razor`
+- **Relevant Tests**: `BatteryReminder.Core.Tests/Services/ReminderStateServiceTests.cs` (17 tests)
+
+### Workflow: Settings Persistence
+- **Actor**: User
+- **Starting Condition**: User modifies settings in dashboard
+- **Main Steps**:
+  1. User changes sliders/toggles in Home.razor
+  2. Clicks "Save" button → `HandleSave()`
+  6. `DatabaseService.SaveSettingsAsync()` upserts to SQLite
+  7. `StartupService.SetLaunchAtStartupAsync()` writes/removes Registry value
+- **Expected Result**: Settings persist across app restarts; startup registry entry updated
+- **Important Validations**: SQLite upsert; Registry write succeeds
+- **Failure Cases**: Registry access denied (logged, not thrown)
+- **Relevant Files**:
+  - `BatteryReminder.App/Components/Pages/Home.razor`
+  - `BatteryReminder.App/Data/DatabaseService.cs`
+  - `BatteryReminder.App/Platforms/Windows/Services/WindowsStartupService.cs`
+- **Relevant Tests**: None (integration only)
+
+### Workflow: Single Instance Enforcement
+- **Actor**: OS / User
+- **Starting Condition**: Second app launch attempt
+- **Main Steps**:
+  1. WinUI `App` constructor creates `Mutex("Global\\BattMon_SingleInstance")`
+  2. If mutex exists → `Process.Kill()` current process
+- **Expected Result**: Only one instance runs
+- **Relevant Files**: `BatteryReminder.App/Platforms/Windows/App.xaml.cs`
+
+### Workflow: Tray Integration & Window Management
+- **Actor**: User
+- **Starting Condition**: App running, user clicks close (MinimizeToTray=true) or double-clicks tray icon
+- **Main Steps**:
+  1. WinUI `OnLaunched` creates `TaskbarIcon` with `DoubleClickCommand` → `IWindowService.Show()`
+  2. Close requested → `IWindowService.Hide()` if `MinimizeToTray` enabled
+  3. `WindowsWindowService` uses `AppWindow.Hide()`/`Show()`
+- **Expected Result**: Window hides to tray, double-click restores
+- **Relevant Files**:
+  - `BatteryReminder.App/Platforms/Windows/App.xaml.cs`
+  - `BatteryReminder.App/Platforms/Windows/Services/WindowsWindowService.cs`
+
+## 8. Data and Persistence
+
+| Property | Detail |
+|----------|--------|
+| **Database Technology** | SQLite (`sqlite-net-pcl` 1.11.285 + `SQLitePCLRaw.bundle_green` 2.1.11) |
+| **Database File** | `batteryreminder.db3` in `FileSystem.AppDataDirectory` |
+| **Important Tables** | `AppSettings` (config), `ReminderLog` (audit) |
+| **Relationships** | None (independent tables) |
+| **Migrations** | None (code-first, `CreateTableAsync` on init) |
+| **Data-Access Classes** | `DatabaseService` (singleton, `IDatabaseService`) |
+| **Transactions** | None explicit; individual async operations |
+| **Soft Deletion** | None |
+| **Auditing** | `ReminderLog` table (Timestamp, BatteryLevel, PowerSource, Action) — currently unused in UI |
+| **Seed Data** | `GetSettingsAsync()` creates default `AppSettings` if missing |
+| **Validation** | SQLite constraints only; no model validation attributes |
+| **Tenant/Ownership** | Single-user local; no boundaries |
+
+## 9. Authentication and Authorization
+
+| Aspect | Status |
+|--------|--------|
+| Authentication Provider | None |
+| Login/Session Flow | None |
+| User Roles | None |
+| Permissions | None |
+| Resource Ownership | Single-user local |
+| Tenant Isolation | N/A |
+| API Authorization | N/A (no API) |
+| Frontend Route Protection | N/A (single page) |
+| Server-Side Enforcement | N/A |
+| **Gaps/Risks** | No authentication; any local user can modify settings |
+
+## 10. Coding Conventions
+
+| Category | Convention |
+|----------|------------|
+| File Naming | PascalCase for classes/components (`Home.razor`, `ReminderStateService.cs`) |
+| Directory Naming | PascalCase (`Models/`, `Services/`, `Components/Pages/`) |
+| Components | Razor with `@page`, `@inject`, `@code` block; no CSS isolation (global `app.css`) |
+| Classes/Functions/Variables | PascalCase types/methods; camelCase locals/parameters; `_camelCase` private fields |
+| Types/Interfaces | `I` prefix for interfaces (`IReminderStateService`); enums in service files |
+| Error Handling | Try/catch with `Console.WriteLine` logging; null guards with `?.` and `??` |
+| Logging | `Console.WriteLine($"[Category] Message: {ex}")` pattern; `Debug.WriteLine` in platform code |
+| Validation | State machine validates business rules; SQLite constraints for data |
+| Async Code | `async Task` for I/O; `await` throughout; no `.Result`/`.Wait()` |
+| State Management | Blazor component fields + DI singletons for services |
+| Database Queries | `sqlite-net-pcl` async (`FirstOrDefaultAsync`, `InsertAsync`, `UpdateAsync`, `ToListAsync`) |
+| Comments/Documentation | Minimal inline; `APP_CONTEXT.md` is authoritative reference |
+
+**If no convention is clearly established**: Follow the convention used by the nearest similar existing file.
+
+## 11. Testing and Verification
+
+| Aspect | Detail |
+|--------|--------|
+| Test Framework | xUnit 2.5.3 |
+| Test Directory | `BatteryReminder.Core.Tests/Services/` |
+| Unit Test Command | `dotnet test BatteryReminder.Core.Tests/BatteryReminder.Core.Tests.csproj` |
+| Integration Tests | None |
+| End-to-End Tests | None |
+| Lint Commands | None configured |
+| Type-Check Commands | None configured (`Nullable=enable` in csproj only) |
+| Build Command | `dotnet build BatteryReminder.App/BatteryReminder.App.csproj -f net10.0-windows10.0.19041.0` |
+| Required Environment | .NET 10 SDK, Windows 10.0.17763+ for Windows target |
+| Known Test Limitations | 
+  - Only Core state machine tested (17 tests)
+  - No UI, integration, or platform service tests
+  - No test for `FakeBatteryMonitorService`
+  - No test for notification service, database service, or tray/window services |
+
+## 12. Development Commands
+
+| Task | Command | Notes |
+|------|---------|-------|
+| Install dependencies | `dotnet restore` | Implicit in build |
+| Start development server | N/A (desktop app) | Use `dotnet run` |
+| Run tests | `dotnet test BatteryReminder.Core.Tests/BatteryReminder.Core.Tests.csproj` | 17 tests, ~30ms |
+| Run linting | N/A | Not configured |
+| Run type checking | N/A | Not configured |
+| Build project (Windows) | `dotnet build BatteryReminder.App/BatteryReminder.App.csproj -f net10.0-windows10.0.19041.0` | Primary target |
+| Run app (Windows) | `dotnet run --project BatteryReminder.App/BatteryReminder.App.csproj -f net10.0-windows10.0.19041.0` | From repo root |
+| Run migrations | N/A | SQLite code-first, no migrations |
+| Seed data | N/A | `DatabaseService.GetSettingsAsync()` creates defaults |
+
+## 13. Environment Configuration
+
+| Name | Purpose | Required | Source | Used By |
+|------|---------|----------|--------|---------|
+| (None documented) | | | | |
+
+No environment variables are used or documented. All configuration is in SQLite or Windows Registry.
+
+## 14. Important Files
+
+| File | Responsibility | When an AI Assistant Should Inspect It |
+|------|----------------|----------------------------------------|
+| `BatteryReminder.Core/Services/ReminderStateService.cs` | Core state machine (anti-spam, cooldown, cycle) | Any change to alert logic, thresholds, cooldowns |
+| `BatteryReminder.Core/Services/IReminderStateService.cs` | State machine contract + `EvaluationResult` enum | Interface changes, new result types |
+| `BatteryReminder.Core/Models/AppSettings.cs` | User preferences + SQLite attributes | New settings, default values, validation |
+| `BatteryReminder.App/Services/MauiBatteryMonitorService.cs` | MAUI Battery API wrapper → `StateChanged` event | Battery mapping, event subscription |
+| `BatteryReminder.App/Services/WindowsNotificationService.cs` | Windows Toast with explicit AUMID notifier | Toast content, AUMID, sound behavior |
+| `BatteryReminder.App/Data/DatabaseService.cs` | SQLite async CRUD for settings + logs | Schema changes, new queries |
+| `BatteryReminder.App/Platforms/Windows/App.xaml.cs` | Single-instance mutex, AUMID, tray icon, window sizing | Startup, tray, window behavior |
+| `BatteryReminder.App/Components/Pages/Home.razor` | Single-page dashboard + settings form | UI layout, event wiring, save logic |
+| `BatteryReminder.App/Components/Layout/MainLayout.razor` | Header + two-column CSS grid | Layout structure |
+| `BatteryReminder.App/wwwroot/app.css` | Fluent design tokens + component classes | Visual styling, new components |
+| `BatteryReminder.App/MauiProgram.cs` | DI registrations (all singletons) | New services, registration changes |
+| `BatteryReminder.App/Platforms/Windows/Services/WindowsWindowService.cs` | WinUI `AppWindow.Hide()`/`Show()` | Window visibility |
+| `BatteryReminder.App/Platforms/Windows/Services/WindowsStartupService.cs` | Registry `HKCU\...\Run` management | Startup toggle |
+| `BatteryReminder.Core.Tests/Services/ReminderStateServiceTests.cs` | 17 state machine tests | Test coverage for new rules |
+| `docs/APP_CONTEXT.md` | This document | Before any task |
+
+## 15. Known Limitations and Technical Debt
+
+| Description | Evidence | Risk | Affected Area | Blocks New Work |
+|-------------|----------|------|---------------|-----------------|
+| H.NotifyIcon v2.4.1 lacks ContextMenu/ContextFlyout | `App.xaml.cs` uses only `DoubleClickCommand` | Users must double-click tray icon; no right-click menu | Tray UX | No |
+| Toast AUMID shortcut incomplete | `SetShortcutAppUserModelId` doesn't set `System.AppUserModel.ID` on `.lnk` | Toast may fail on fresh installs | Notification reliability | No |
+| Nullability warnings (CS8600/8602/8618/8622) | Build output shows 15+ warnings | Potential NRE at runtime | Services, Razor, WinUI | No |
+| ReminderLog table unused | `GetLogsAsync` uncalled; no UI | Wasted schema/storage | Audit/history feature | No |
+| PeriodicTimer fallback not implemented | `APP_CONTEXT.md` documents 60s fallback | Sleep/wake battery jumps missed | Battery monitoring accuracy | No |
+| Hardware unsupported not handled | `APP_CONTEXT.md` mentions graceful disable | App may crash on desktops/VMs | Battery monitoring | No |
+| No CI/CD pipeline | No GitHub Actions, no build validation | Undetected regressions | All changes | No |
+| APP_CONTEXT.md outdated | References deleted files (`Settings.razor`, `NavMenu.razor`), old slider ranges | Misleading for AI assistants | Documentation accuracy | No |
+| Bootstap CSS remnants | `wwwroot/lib/bootstrap/` present but unused | Confusion, extra size | Build output | No |
+
+## 16. AI Coding Rules
+
+- Read this document before proposing or implementing changes.
 - Inspect relevant files before editing.
 - Ask for clarification when requirements conflict.
-- Do not invent tables, fields, routes, APIs, or configuration.
+- Do not invent database tables, fields, routes, APIs, or configuration.
 - Reuse existing patterns and naming.
 - Make the smallest safe change.
 - Avoid unrelated refactoring.
 - Preserve public interfaces unless explicitly asked to change them.
 - Add or update tests.
 - Run relevant tests after changes.
-- Report changed files and test results.
+- Report changed files.
+- Report test results.
 - Mention assumptions.
 - Never expose secrets.
 - Do not claim success without verification.
 - Stop and report if a required dependency, environment variable, or service is unavailable.
 
----
+## 17. Change Workflow
 
-## 2. Change Workflow
-Define this workflow:
+Define this workflow for future AI-assisted development:
 
 1. Understand the request.
-2. Read APP_CONTEXT.md.
-3. Inspect relevant documentation and source files.
-4. Identify existing patterns.
-5. List assumptions and ambiguities.
-6. Propose a small implementation plan.
-7. Wait for approval before making broad changes.
-8. Implement the smallest complete change.
-9. Add or update tests.
-10. Run relevant validation commands.
-11. Inspect the diff.
-12. Report files changed, tests run, failures, and remaining risks.
-13. Update only the affected APP_CONTEXT.md sections.
+2. Inspect relevant documentation and source files.
+3. Identify existing patterns.
+4. List assumptions and ambiguities.
+5. Propose a small implementation plan.
+6. Wait for approval before making broad changes.
+7. Implement the smallest complete change.
+8. Add or update tests.
+9. Run relevant validation commands.
+10. Inspect the diff.
+11. Report files changed, tests run, failures, and remaining risks.
 
----
+## 18. Context Usage Instructions
 
-## 3. Context Usage Instructions
-Explain that:
-- This document is the stable project map.
-- Source code and tests are the current source of truth.
-- Documentation may become outdated and must be reconciled with the repository.
-- The AI must not assume a documented feature is implemented.
-- The AI must confirm names and types from current source files before writing code.
+- Read this document first.
+- Read only the relevant referenced files for the current task.
+- Treat source code and current tests as more authoritative than outdated documentation.
+- Do not assume that a documented feature is implemented.
+- Confirm names and types from the current source before writing code.
+- Ask for additional files when the available context is insufficient.
 
----
+## 19. Verification Report
 
-## 4. Project Overview & Architecture
+### Facts Verified from Repository
+- All projects build successfully (`dotnet build` passes)
+- 17 Core unit tests pass (`dotnet test` passes)
+- Architecture matches: Core (net8.0) + App (net10.0) separation
+- DI registrations in `MauiProgram.cs` match service implementations
+- Single-page dashboard (`Home.razor`) with battery status + settings
+- Window title "Battery Reminder" set in `App.xaml.cs`
+- WinUI window sizing 820×600 centered in `Platforms/Windows/App.xaml.cs`
+- Toast notifications use explicit AUMID notifier with `ToastScenario.Reminder`
+- Settings persist to SQLite; startup toggle writes to Registry
+- Single-instance mutex enforced in WinUI `App` constructor
+- Tray icon via `H.NotifyIcon.TaskbarIcon` with double-click restore
 
-### App Purpose
-A .NET MAUI Blazor Hybrid desktop utility that monitors laptop battery percentage and power state, reminding the user to plug in their charger when the battery drops to or below a configurable threshold.
+### Facts Marked as Unknown
+- Whether `BattMon.csproj` (referenced in `.slnx`) exists or is legacy
+- Which `MauiProgram.cs`/`App.xaml.cs` at root level are active (App project versions appear active)
+- Exact toast sound behavior difference between `Audio=null` vs `Audio=Silent`
+- Whether multi-monitor DPI scaling affects window centering
 
-### Key Behaviors
-- **Threshold-Based Alerting**: Triggers a desktop notification when `BatteryLevel <= TargetThreshold` AND `PowerSource == Battery` (discharging).
-- **Anti-Spam / Cycle Management**: Prevents repeated notification spam within a single discharge cycle. Once an alert is fired, it will not fire again until the battery is plugged in or charged above the threshold.
-- **State Reset**: Automatically resets the alert state when the charger is plugged in (`PowerSource == AC`) or when the battery level rises above the `TargetThreshold`.
-- **Background & Startup**: Supports optional launch-at-startup and background-friendly behavior (minimizing to the system tray) to ensure continuous monitoring without UI intrusion.
+### Assumptions Made
+- `BatteryReminder.App/` is the active MAUI project (has `MauiProgram.cs` with full DI)
+- Root-level duplicates are legacy from project template
+- `FakeBatteryMonitorService` is for debugging only (commented out in DI)
+- `ReminderLog` is for future audit feature
+- No authentication planned (single-user utility)
 
-### Target Platform
-- **Primary**: Windows Desktop (Windows 10/11).
-- **Secondary**: Cross-platform desktop portability (macOS, Linux) is architecturally supported via .NET MAUI, but Windows-specific notification/tray APIs are prioritized for the initial release.
+### Potential Inconsistencies Found
+- `APP_CONTEXT.md` references deleted `Settings.razor` and `NavMenu.razor`
+- Old `APP_CONTEXT.md` shows slider ranges 0-30/1-100; current CSS uses 5-50/0-30
+- `APP_CONTEXT.md` mentions debug panel; removed in current `Home.razor`
+- `BattMon.slnx` references missing `BattMon.csproj`
+- Duplicate platform/entry files at root vs `BatteryReminder.App/`
 
-### Tech Stack
-- **Framework & UI**: .NET 8/10 MAUI Blazor Hybrid, C#, Razor Components, HTML5/CSS3.
-- **Native Device APIs**: `Microsoft.Maui.Devices.Battery` (`ChargeLevel`, `PowerSource`, `BatteryInfoChanged` event).
-- **Local Database**: SQLite (via `sqlite-net-pcl` and `SQLitePCLRaw.bundle_green`).
-- **Notifications**: Windows Toast Notifications (via `Microsoft.Toolkit.Uwp.Notifications`).
-- **System Tray**: `H.NotifyIcon` v2.4.1 (MAUI-compatible).
-  - **Known Limitation**: The v2.x API exposes `ToolTipText`, `IconSource`, and `DoubleClickCommand` but does **not** expose `ContextMenu` or `ContextFlyout`. The app relies on `DoubleClickCommand` to restore the window. Right-click context menu is not available in this version.
-
-### Architectural Layers (Strict Separation of Concerns)
-
-**1. `BatteryReminder.Core` (Plain .NET Class Library, .NET 8)**
-- Zero MAUI dependencies.
-- Contains the `ReminderStateService` (state machine), `AppSettings` model, `ReminderLog` model, `BatteryState` model, and interfaces: `IReminderStateService`, `IBatteryMonitorService`, `INotificationService`, `IWindowService`, `IStartupService`.
-- Enables rapid `xUnit` testing of business logic without hardware emulators or slow MAUI build loops.
-- **Folder Structure:**
-  - `Models/` — `AppSettings.cs`, `ReminderLog.cs`, `BatteryState.cs`
-  - `Services/` — `IReminderStateService.cs`, `ReminderStateService.cs`, `IBatteryMonitorService.cs`, `INotificationService.cs`, `IWindowService.cs`, `IStartupService.cs`
-
-**2. `BatteryReminder.App` (.NET MAUI Blazor Hybrid Project, .NET 10)**
-- **UI Layer (Razor Components / CSS):** Live battery status dashboard (`Home.razor`), settings panel (`Settings.razor`).
-- **Platform Services:** Concrete implementations of:
-  - `IBatteryMonitorService` → `MauiBatteryMonitorService` (using `Microsoft.Maui.Devices.Battery`)
-  - `IBatteryMonitorService` → `FakeBatteryMonitorService` (debug simulation via UI slider)
-  - `INotificationService` → `WindowsNotificationService` (Windows Toast via `Microsoft.Toolkit.Uwp.Notifications`)
-  - `IWindowService` → `WindowsWindowService` (WinUI 3 `AppWindow.Hide()/Show()`)
-  - `IStartupService` → `WindowsStartupService` (Registry `HKCU\...\Run`)
-- **System Tray:** Initialized in `Platforms/Windows/App.xaml.cs` using `H.NotifyIcon.TaskbarIcon` (native WinUI, no XAML required).
-- **Data Layer:** SQLite persistence via `sqlite-net-pcl`, stored in `FileSystem.AppDataDirectory`.
-- **Folder Structure:**
-  - `Data/` — `IDatabaseService.cs`, `DatabaseService.cs`
-  - `Services/` — `MauiBatteryMonitorService.cs`, `FakeBatteryMonitorService.cs`, `WindowsNotificationService.cs`, `IWindowService.cs`, `IStartupService.cs`, `INotificationService.cs`
-  - `Platforms/Windows/` — `App.xaml.cs` (Single-instance Mutex, TrayIcon init), `Services/WindowsWindowService.cs`, `Services/WindowsStartupService.cs`
-  - `Components/Pages/` — `Home.razor` (Dashboard), `Settings.razor`
-  - `Components/Layout/` — `MainLayout.razor`, `NavMenu.razor`
-  - `wwwroot/` — `index.html`, `app.css`, `lib/`
-
----
-
-## 5. Data Schema & Configuration
-
-### `AppSettings` (User Preferences)
-```csharp
-[Table("AppSettings")]
-public class AppSettings
-{
-    [PrimaryKey, AutoIncrement]
-    public int Id { get; set; }
-    
-    [DefaultValue(20)]
-    public int ThresholdPercentage { get; set; }
-    
-    [DefaultValue(true)]
-    public bool IsMonitoringEnabled { get; set; }
-    
-    [DefaultValue(true)]
-    public bool ShowDesktopNotification { get; set; }
-    
-    [DefaultValue(false)]
-    public bool PlaySound { get; set; }
-    
-    [DefaultValue(5)]
-    public int CooldownMinutes { get; set; }
-    
-    [DefaultValue(true)]
-    public bool MinimizeToTray { get; set; }
-    
-    [DefaultValue(false)]
-    public bool LaunchAtStartup { get; set; }
-}
-```
-
-### `ReminderLog` (Audit/History)
-```csharp
-[Table("ReminderLog")]
-public class ReminderLog
-{
-    [PrimaryKey, AutoIncrement]
-    public int Id { get; set; }
-    
-    public DateTime Timestamp { get; set; }
-    public int BatteryLevel { get; set; }
-    public string? PowerSource { get; set; }
-    public string? Action { get; set; }
-}
-```
-
-### `BatteryState` (Runtime State)
-```csharp
-public class BatteryState
-{
-    public int ChargeLevel { get; set; }
-    public string PowerSource { get; set; } = "Unknown";
-    public DateTime LastUpdated { get; set; } = DateTime.UtcNow;
-}
-```
-
----
-
-## 6. Edge Cases & Reliability Rules
-
-### Sleep / Hibernation Jumps
-- **Scenario:** Laptop sleeps at 28%, wakes up at 9%. The `BatteryInfoChanged` event might not fire for the intermediate drop.
-- **Resolution:** Implement a fallback `PeriodicTimer` (e.g., every 60 seconds) that forces a state evaluation. Detect system time jumps; if elapsed time since the last check is significantly larger than the timer interval, trigger an immediate forced evaluation.
-
-### Plug / Unplug Transitions
-- **Scenario:** User plugs in at 19%, alert fires. User unplugs at 19.5%.
-- **Resolution:** The state machine strictly evaluates `PowerSource`. If `PowerSource == AC`, the `HasAlertedInCurrentCycle` flag is immediately reset to `false`, but no alert is fired. If it drops back to `Battery` and is still `<= Threshold`, the alert can fire again (subject to cooldown).
-
-### Inaccurate or Unavailable Telemetry
-- **Scenario:** Desktop PC or VM where `Battery.ChargeLevel` returns `-1` (unsupported).
-- **Resolution:** On startup, check `Battery.PowerSource` and `Battery.ChargeLevel`. If telemetry is unavailable, gracefully disable the monitoring service and display a "Hardware Not Supported" message in the UI. Do not crash or throw unhandled exceptions.
-
-### Preventing Duplicate Alerts (State Machine Rules)
-An alert is only valid if ALL of the following are true:
-1. `IsMonitoringEnabled == true`
-2. `BatteryLevel <= ThresholdPercentage`
-3. `PowerSource == PowerSource.Battery`
-4. `HasAlertedInCurrentCycle == false`
-5. `TimeSinceLastAlert >= CooldownMinutes`
-
-**Reset Condition:** `HasAlertedInCurrentCycle` is set to `true` immediately after firing. It is reset to `false` **ONLY** when `PowerSource == PowerSource.AC` OR `BatteryLevel > ThresholdPercentage`.
-
----
-
-## 7. NuGet Packages & Setup
-
-### NuGet Packages
-
-**In `BatteryReminder.Core`:**
-```bash
-dotnet add package xunit
-dotnet add package xunit.runner.visualstudio
-dotnet add package Microsoft.NET.Test.Sdk
-dotnet add package sqlite-net-pcl
-```
-
-**In `BatteryReminder.App` (MAUI Project):**
-```bash
-dotnet add package sqlite-net-pcl
-dotnet add package SQLitePCLRaw.bundle_green
-dotnet add package Microsoft.Toolkit.Uwp.Notifications
-dotnet add package H.NotifyIcon
-dotnet add package H.NotifyIcon.Maui
-```
-
-### Service Registration (`MauiProgram.cs`)
-```csharp
-using BatteryReminder.App.Data;
-using BatteryReminder.App.Services;
-using BatteryReminder.Core.Services;
-using Microsoft.Extensions.Logging;
-
-namespace BatteryReminder.App;
-
-public static class MauiProgram
-{
-    public static MauiApp CreateMauiApp()
-    {
-        var builder = MauiApp.CreateBuilder();
-        builder
-            .UseMauiApp<App>()
-            .ConfigureFonts(fonts =>
-            {
-                fonts.AddFont("OpenSans-Regular.ttf", "OpenSansRegular");
-            });
-
-        builder.Services.AddMauiBlazorWebView();
-
-#if DEBUG
-        builder.Services.AddBlazorWebViewDeveloperTools();
-        builder.Logging.AddDebug();
-#endif
-
-        // Data Layer
-        builder.Services.AddSingleton<IDatabaseService, DatabaseService>();
-
-        // Application/Service Layer (Core logic)
-        builder.Services.AddSingleton<IReminderStateService, ReminderStateService>();
-
-        // Platform Services (App layer)
-        builder.Services.AddSingleton<INotificationService, WindowsNotificationService>();
-        builder.Services.AddSingleton<IWindowService, Platforms.Windows.Services.WindowsWindowService>();
-        builder.Services.AddSingleton<IStartupService, Platforms.Windows.Services.WindowsStartupService>();
-        builder.Services.AddTransient<MainPage>();
-
-#if WINDOWS
-        builder.Services.AddSingleton<Platforms.Windows.Services.WindowsTrayService>();
-#endif
-
-        // Battery Monitor Service Registration:
-        // - PRODUCTION: Use MauiBatteryMonitorService (real MAUI Battery API)
-        // - DEBUG/TESTING: Use FakeBatteryMonitorService (manual simulation via UI slider)
-        builder.Services.AddSingleton<IBatteryMonitorService, MauiBatteryMonitorService>();
-        // builder.Services.AddSingleton<IBatteryMonitorService, FakeBatteryMonitorService>();
-
-        return builder.Build();
-    }
-}
-```
-
----
-
-## 8. Coding & Context Conventions
-
-### Maintaining this Document
-- **Single Source of Truth:** `APP_CONTEXT.md` must be updated whenever the architecture, NuGet packages, database schema, or core state machine logic changes.
-- **AI Assistants:** When generating code, AI assistants must strictly adhere to the interfaces, namespaces, and state machine rules defined here. Do not invent new architectural layers without updating this file first.
-
-### C# & .NET Conventions
-- **Naming:** PascalCase for classes, methods, properties. camelCase for local variables/parameters. `_camelCase` for private fields.
-- **Async/Await:** All I/O operations (SQLite, file system) must be asynchronous. Respect `CancellationToken` in long-running services.
-- **Dependency Injection:** All services must be injected via interfaces. No static singletons for business logic.
-
-### Testability Guidelines
-- Keep `ReminderStateService` completely decoupled from UI and Native APIs. It should accept raw battery data (percentage, power source) as inputs and return state change decisions. This allows for 100% unit test coverage of the state machine without mocking hardware.
-- Provide a `FakeBatteryMonitorService` in the App project for UI debugging, allowing manual simulation of battery drain/charge via a debug slider.
-
-### UI / Blazor Conventions
-- Keep Razor components (`*.razor`) focused purely on rendering and user interaction.
-- Business logic must not exist in `@code` blocks. Delegate all logic to injected C# services.
-- Use CSS isolation (`*.razor.css`) for component-specific styling.
-
-### Runtime Conventions
-- **Always run the app using `dotnet run --project BatteryReminder.App/BatteryReminder.App.csproj`. Never run `dotnet run` from the solution root.**
-
----
-
-## 9. Phased Implementation Plan
-
-*AI Assistants: Execute these phases sequentially. Do not skip ahead. Each phase must result in a compiling, verifiable state before proceeding to the next.*
-
-### [x] Phase 0: Foundation & Core Logic (No UI/Hardware) — **COMPLETE**
-- **Scope:** Create `BatteryReminder.Core` class library. Implement `AppSettings`, `ReminderLog`, `BatteryState`, interfaces, and the state machine logic. Create `xUnit` tests for the state machine (threshold triggers, cycle reset, cooldowns).
-- **Definition of Done:** `dotnet test` passes 100%. No MAUI references exist in the Core project.
-- **Verification:** `dotnet test BatteryReminder.Core.Tests/BatteryReminder.Core.Tests.csproj` → 17 passed, 0 failed.
-
-### [x] Phase 1: MAUI Shell & Data Persistence — **COMPLETE**
-- **Scope:** Create `BatteryReminder.App`. Set up `sqlite-net-pcl`, `IDatabaseService`, and the basic Blazor layout. Build a Settings UI that reads/writes to SQLite.
-- **Definition of Done:** App runs. Settings UI successfully saves and loads the threshold percentage across app restarts.
-- **Verification:** 
-  - `dotnet build BatteryReminder.App/BatteryReminder.App.csproj -f net10.0-windows10.0.19041.0` → Build succeeded.
-  - Manual: Change threshold to 25%, save, close app, reopen → threshold persists at 25%.
-
-### [x] Phase 2: Hardware Integration & Debugging — **COMPLETE**
-- **Scope:** Implement `MauiBatteryMonitorService` using `Microsoft.Maui.Devices.Battery.BatteryInfoChanged`. Implement `FakeBatteryMonitorService` with a debug UI slider. Wire the state machine to listen to the battery service. Dashboard UI (`Home.razor`) displays live battery % and power source.
-- **Definition of Done:** UI displays live, accurate battery percentage and power state. Simulating a drop below the threshold via the Fake Service correctly triggers the state machine's "Alert Required" flag. Debug panel allows manual battery level (0-100 slider) and power source (Battery/AC dropdown) simulation.
-- **Verification:** 
-  - `dotnet build` succeeds.
-  - Manual (Fake Service): Set slider to 15%, select "Battery", click Apply → Dashboard shows red "⚠ CHARGE YOUR LAPTOP".
-  - Manual (Fake Service): Move slider to 10%, click Apply → No second alert (cooldown respected).
-  - Manual (Fake Service): Select "AC", click Apply → State resets to green.
-
-### [x] Phase 3: Notification Delivery — **COMPLETE**
-- **Scope:** Implement `WindowsNotificationService` using `Microsoft.Toolkit.Uwp.Notifications.ToastContentBuilder`. Connect the state machine's "Alert Required" event to trigger this service. Add "Send Test Notification" button in debug panel.
-- **Definition of Done:** When the Fake Service simulates a threshold breach, a native Windows Toast notification appears exactly once per cycle. Toast includes title "⚠ Low Battery", body "Battery is at {level}%. Please plug in your charger.", and app icon. Try-catch wrapper prevents crashes on unpackaged MAUI apps. Test button fires independent toast.
-- **Verification:** 
-  - `dotnet build` succeeds.
-  - Manual: Trigger alert via Fake Service → Windows Toast appears.
-  - Manual: Click "📬 Send Test Notification" → "✅ Test Notification" toast appears.
-
-### [x] Phase 4: Background & System Integration — **COMPLETE**
-- **Scope:** Single-instance enforcement via `Mutex` in `Platforms/Windows/App.xaml.cs`. Launch-at-startup via Registry (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`) in `WindowsStartupService`. Minimize-to-tray via `IWindowService.Hide()/Show()` using WinUI 3 `AppWindow`. System tray icon via `H.NotifyIcon.TaskbarIcon` initialized in `App.xaml.cs.OnLaunched` with `IconSource="ms-appx:///appiconfg.svg"`, `ToolTipText="Battery Monitor"`, `DoubleClickCommand` to restore window. Settings UI binds `MinimizeToTray` and `LaunchAtStartup` to `AppSettings`.
-- **Definition of Done:** 
-  - Second app launch exits immediately (Mutex held).
-  - "Launch at Windows Startup" toggle creates/removes Registry value.
-  - Window close hides to tray when `MinimizeToTray=true` (via `CloseRequested` event).
-  - Tray icon appears in system notification area; double-click restores window.
-  - All Phase 0-3 features remain functional.
-- **Verification:**
-  - `dotnet build` succeeds.
-  - `dotnet test BatteryReminder.Core.Tests/BatteryReminder.Core.Tests.csproj` → 17 passed.
-  - Manual: Toggle startup setting → verify in `regedit`.
-  - Manual: Close window → verify tray icon persists; double-click → window restores.
-
----
-
-## 10. Known Issues / Technical Debt
-
-1. **H.NotifyIcon Context Menu**: v2.4.1 does not expose `ContextMenu`/`ContextFlyout`. Users must double-click tray icon to restore window.
-2. **Toast Scenario Reminder**: Using `ToastScenario.Reminder` keeps toast visible until dismissed. If sound looping is undesirable, ensure `Audio = null` (default sound plays once) or `Audio = new ToastAudio { Silent = true }`.
-3. **AUMID Registration**: Process-level AUMID set via `SetCurrentProcessExplicitAppUserModelID("BatteryReminder.App")`. Start Menu shortcut creation is attempted but may not fully set `System.AppUserModel.ID` on the shortcut property store.
-4. **Nullability Warnings**: Several CS8600/CS8602/CS8618/CS8622 warnings exist in the codebase related to nullable reference types. These do not affect runtime behavior but should be addressed in a future cleanup pass.
+### Recommended Documentation Updates
+1. Update `APP_CONTEXT.md` (this document) to match current implementation
+2. Remove `BattMon.slnx` or add missing `BattMon.csproj`
+3. Delete root-level duplicate files or clarify which are active
+4. Document actual slider ranges and current UI structure
+5. Add CI/CD configuration recommendation
