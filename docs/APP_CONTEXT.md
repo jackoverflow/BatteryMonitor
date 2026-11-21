@@ -32,20 +32,29 @@ This application is a desktop utility built with **.NET MAUI Blazor Hybrid** tha
 ### Architectural Layers (Strict Separation of Concerns)
 To ensure fast, deterministic AI-assisted development and testability, the solution is split into two distinct projects:
 
-1.  **`BatteryReminder.Core` (Plain .NET Class Library, e.g., .NET 8/9):**
+1.  **`BatteryReminder.Core` (Plain .NET Class Library, .NET 8):**
     *   **Zero MAUI dependencies.** 
-    *   Contains the `ReminderStateService` (state machine), `AppSettings` model, and `IBatteryMonitorService` interface.
+    *   Contains the `ReminderStateService` (state machine), `AppSettings` model, `ReminderLog` model, and `IReminderStateService` interface.
     *   Enables rapid `xUnit` testing of business logic without hardware emulators or slow MAUI build loops.
-2.  **`BatteryReminder.App` (.NET MAUI Blazor Hybrid Project):**
+    *   **Folder Structure:**
+        *   `Models/` — `AppSettings.cs`, `ReminderLog.cs`
+        *   `Services/` — `IReminderStateService.cs`, `ReminderStateService.cs`
+
+2.  **`BatteryReminder.App` (.NET MAUI Blazor Hybrid Project, .NET 10):**
     *   **UI Layer (Razor Components / CSS):** Live battery status dashboard, settings panel, reminder history.
     *   **Platform Services:** Concrete implementations of `IBatteryMonitorService` (using `Microsoft.Maui.Devices.Battery`), `INotificationService` (Windows Toasts), and System Tray management.
     *   **Data Layer:** SQLite persistence via `sqlite-net-pcl`, stored in the app's designated data directory.
+    *   **Folder Structure:**
+        *   `Data/` — `IDatabaseService.cs`, `DatabaseService.cs`
+        *   `Components/Pages/` — `Settings.razor`, `Home.razor`, `Counter.razor`, `Weather.razor`
+        *   `Components/Layout/` — `MainLayout.razor`, `NavMenu.razor`
+        *   `wwwroot/` — `index.html`, `app.css`, `lib/`
 
 ---
 
 ## 3. Tech Stack
 
-*   **Framework & UI:** .NET 8/9 MAUI Blazor Hybrid, C#, Razor Components, HTML5/CSS3.
+*   **Framework & UI:** .NET 8/10 MAUI Blazor Hybrid, C#, Razor Components, HTML5/CSS3.
 *   **Native Device APIs:** `Microsoft.Maui.Devices.Battery` (`ChargeLevel`, `PowerSource`, `BatteryInfoChanged` event).
 *   **Local Database:** SQLite (via `sqlite-net-pcl` and `SQLitePCLRaw.bundle_green`).
 *   **Notifications:** Windows Toast Notifications (via `Microsoft.Toolkit.Uwp.Notifications` or modern WinRT equivalents).
@@ -56,41 +65,43 @@ To ensure fast, deterministic AI-assisted development and testability, the solut
 ## 4. Required .NET / NuGet Packages & Setup
 
 ### NuGet Packages
-Run the following commands in the respective projects:
 
+**In `BatteryReminder.Core`:**
 ```bash
-# In BatteryReminder.Core (if using a separate test project)
 dotnet add package xunit
-dotnet add package Moq # or NSubstitute
+dotnet add package xunit.runner.visualstudio
+dotnet add package Microsoft.NET.Test.Sdk
+dotnet add package sqlite-net-pcl
+```
 
-# In BatteryReminder.App (MAUI Project)
+**In `BatteryReminder.App` (MAUI Project):**
+```bash
 dotnet add package sqlite-net-pcl
 dotnet add package SQLitePCLRaw.bundle_green
 dotnet add package Microsoft.Toolkit.Uwp.Notifications
-dotnet add package H.NotifyIcon.Maui # For system tray functionality
+dotnet add package H.NotifyIcon.Maui # For system tray functionality (Phase 4)
 ```
 
 ### Service Registration & Initialization (`MauiProgram.cs`)
 
 ```csharp
-using Microsoft.Extensions.Logging;
-using BatteryReminder.Core.Services;
-using BatteryReminder.App.Services;
 using BatteryReminder.App.Data;
+using BatteryReminder.Core.Services;
+using Microsoft.Extensions.Logging;
 
-namespace BatteryReminder;
+namespace BatteryReminder.App;
 
 public static class MauiProgram
 {
     public static MauiApp CreateMauiApp()
     {
         var builder = MauiApp.CreateBuilder();
-        builder.UseMauiApp<App>()
+        builder
+            .UseMauiApp<App>()
             .ConfigureFonts(fonts =>
             {
                 fonts.AddFont("OpenSans-Regular.ttf", "OpenSansRegular");
-            })
-            .UseHNotifyIcon(); // Initialize H.NotifyIcon
+            });
 
         builder.Services.AddMauiBlazorWebView();
 
@@ -105,9 +116,9 @@ public static class MauiProgram
         // Register Application/Service Layer (Core logic)
         builder.Services.AddSingleton<IReminderStateService, ReminderStateService>();
         
-        // Register Platform Services (App layer)
-        builder.Services.AddSingleton<IBatteryMonitorService, WindowsBatteryMonitorService>();
-        builder.Services.AddSingleton<INotificationService, WindowsNotificationService>();
+        // Register Platform Services (App layer) - Phase 2+
+        // builder.Services.AddSingleton<IBatteryMonitorService, WindowsBatteryMonitorService>();
+        // builder.Services.AddSingleton<INotificationService, WindowsNotificationService>();
 
         return builder.Build();
     }
@@ -159,8 +170,8 @@ public class ReminderLog
     
     public DateTime Timestamp { get; set; }
     public int BatteryLevel { get; set; }
-    public string PowerSource { get; set; } // "Battery" or "AC"
-    public string Action { get; set; } // e.g., "AlertTriggered", "StateReset"
+    public string? PowerSource { get; set; } // "Battery" or "AC"
+    public string? Action { get; set; } // e.g., "AlertTriggered", "StateReset"
 }
 ```
 
@@ -212,19 +223,26 @@ An alert is only valid if ALL of the following are true:
 *   Business logic must not exist in `@code` blocks. Delegate all logic to injected C# services.
 *   Use CSS isolation (`*.razor.css`) for component-specific styling.
 
+### Runtime Conventions
+*   **Always run the app using `dotnet run --project BatteryReminder.App/BatteryReminder.App.csproj`. Never run `dotnet run` from the solution root.**
+
 ---
 
 ## 8. Phased Implementation Plan
 
 *AI Assistants: Execute these phases sequentially. Do not skip ahead. Each phase must result in a compiling, verifiable state before proceeding to the next.*
 
-### Phase 0: Foundation & Core Logic (No UI/Hardware)
+### [x] Phase 0: Foundation & Core Logic (No UI/Hardware) — **COMPLETE**
 *   **Scope:** Create `BatteryReminder.Core` class library. Implement `AppSettings`, `ReminderLog`, `IReminderStateService`, and the state machine logic. Create `xUnit` tests for the state machine (threshold triggers, cycle reset, cooldowns).
 *   **Definition of Done:** `dotnet test` passes 100%. No MAUI references exist in the Core project.
+*   **Verification:** `dotnet test BatteryReminder.Core.Tests/BatteryReminder.Core.Tests.csproj` → 17 passed, 0 failed.
 
-### Phase 1: MAUI Shell & Data Persistence
+### [x] Phase 1: MAUI Shell & Data Persistence — **COMPLETE**
 *   **Scope:** Create `BatteryReminder.App`. Set up `sqlite-net-pcl`, `IDatabaseService`, and the basic Blazor layout. Build a Settings UI that reads/writes to SQLite. 
 *   **Definition of Done:** App runs. Settings UI successfully saves and loads the threshold percentage across app restarts.
+*   **Verification:** 
+    *   `dotnet build BatteryReminder.App/BatteryReminder.App.csproj -f net10.0-windows10.0.19041.0` → Build succeeded.
+    *   Manual: Change threshold to 25%, save, close app, reopen → threshold persists at 25%.
 
 ### Phase 2: Hardware Integration & Debugging
 *   **Scope:** Implement `WindowsBatteryMonitorService` using `Microsoft.Maui.Devices.Battery`. Implement `FakeBatteryMonitorService` with a debug UI slider. Wire the state machine to listen to the battery service.
