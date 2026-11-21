@@ -12,65 +12,69 @@ public class WindowsNotificationService : INotificationService
 
     public void ShowBatteryAlert(int batteryLevel, int threshold, bool playSound)
     {
-        LastError = null;
         try
         {
-            var content = new ToastContentBuilder()
-                .AddArgument("action", "battery-alert")
-                .AddArgument("batteryLevel", batteryLevel)
-                .AddArgument("threshold", threshold)
-                .AddText("⚠ Low Battery")
-                .AddText($"Battery is at {batteryLevel}%. Please plug in your charger.")
-                .AddAppLogoOverride(new Uri("ms-appx:///Assets/Square44x44Logo.png"), ToastGenericAppLogoCrop.Circle);
-
-            if (playSound)
+            LastError = null;
+            var toastContent = new ToastContent()
             {
-                // Use default notification sound (no audio config = default sound)
-            }
-            else
-            {
-                // Explicitly silence the toast
-                content.AddAudio(new ToastAudio { Silent = true });
-            }
-
-            // Build the toast XML and create notification with explicit AUMID
-            var toastXml = content.GetToastContent().GetXml();
+                Scenario = ToastScenario.Reminder,
+                Visual = new ToastVisual()
+                {
+                    BindingGeneric = new ToastBindingGeneric()
+                    {
+                        Children =
+                        {
+                            new AdaptiveText { Text = "⚠ Low Battery" },
+                            new AdaptiveText { Text = $"Battery is at {batteryLevel}%. Please plug in your charger." }
+                        }
+                    }
+                },
+                Audio = playSound ? null : new ToastAudio { Silent = true }
+            };
+            var toastXml = toastContent.GetXml();
             var toastNotification = new ToastNotification(toastXml);
-            
-            // Explicitly create a notifier with the AppUserModelID
             var notifier = ToastNotificationManager.CreateToastNotifier(AppUserModelId);
             notifier.Show(toastNotification);
+            Console.WriteLine($"[Notification] Battery alert toast shown (scenario=Reminder, sound={playSound})");
         }
         catch (Exception ex)
         {
-            LastError = $"Toast failed: {ex.Message}";
-            Console.WriteLine($"[Notification] {LastError}");
+            LastError = ex.Message;
+            Console.WriteLine($"[Notification] Toast exception: {ex}");
         }
     }
 
     public void ShowTestNotification()
     {
-        LastError = null;
         try
         {
-            var content = new ToastContentBuilder()
-                .AddArgument("action", "test-notification")
-                .AddText("✅ Test Notification")
-                .AddText("BatteryReminder notification system is working correctly.")
-                .AddAppLogoOverride(new Uri("ms-appx:///Assets/Square44x44Logo.png"), ToastGenericAppLogoCrop.Circle);
-
-            // Build the toast XML and create notification with explicit AUMID
-            var toastXml = content.GetToastContent().GetXml();
+            LastError = null;
+            var toastContent = new ToastContent()
+            {
+                Scenario = ToastScenario.Reminder,
+                Visual = new ToastVisual()
+                {
+                    BindingGeneric = new ToastBindingGeneric()
+                    {
+                        Children =
+                        {
+                            new AdaptiveText { Text = "Battery Reminder" },
+                            new AdaptiveText { Text = "✅ Test notification." }
+                        }
+                    }
+                },
+                Audio = null
+            };
+            var toastXml = toastContent.GetXml();
             var toastNotification = new ToastNotification(toastXml);
-            
-            // Explicitly create a notifier with the AppUserModelID
             var notifier = ToastNotificationManager.CreateToastNotifier(AppUserModelId);
             notifier.Show(toastNotification);
+            Console.WriteLine($"[Notification] Test toast shown (scenario=Reminder)");
         }
         catch (Exception ex)
         {
-            LastError = $"Toast failed: {ex.Message}";
-            Console.WriteLine($"[Notification] {LastError}");
+            LastError = ex.Message;
+            Console.WriteLine($"[Notification] Toast exception: {ex}");
         }
     }
 }

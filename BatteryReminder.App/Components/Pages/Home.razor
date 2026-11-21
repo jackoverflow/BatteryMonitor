@@ -67,68 +67,11 @@
     </div>
 </div>
 
-@if (IsDebug)
-{
-    <div class="card mt-4 border-warning">
-        <div class="card-header bg-warning text-dark">
-            <h5 class="mb-0">🔧 Debug Panel (Fake Service Only)</h5>
-        </div>
-        <div class="card-body">
-            <div class="mb-3">
-                <button class="btn btn-secondary btn-lg w-100" @onclick="SendTestNotification">📬 Send Test Notification</button>
-                <span class="text-muted d-block mt-1">Tests the toast mechanism independently of battery logic</span>
-            </div>
-
-            <hr class="my-3" />
-
-            @if (BatteryService is FakeBatteryMonitorService fakeService)
-            {
-                <div class="mb-3">
-                    <label class="form-label">Battery Level: @_debugChargeLevel%</label>
-                    <input type="range" class="form-range" min="0" max="100" @bind="_debugChargeLevel" @bind:event="oninput" />
-                </div>
-                <div class="mb-3">
-                    <label class="form-label">Power Source</label>
-                    <select class="form-select" @bind="_debugPowerSource">
-                        <option value="Battery">Battery</option>
-                        <option value="AC">AC</option>
-                    </select>
-                </div>
-                <button class="btn btn-warning" @onclick="ApplyDebugState">Apply to Fake Service</button>
-            }
-            else
-            {
-                <div class="alert alert-info mb-0">
-                    Debug panel only works when <code>FakeBatteryMonitorService</code> is registered in <code>MauiProgram.cs</code>.
-                    Currently using: <strong>@BatteryService.GetType().Name</strong>
-                </div>
-            }
-
-            @if (!string.IsNullOrEmpty(_lastError))
-            {
-                <div class="alert alert-danger mt-2 mb-0">
-                    <strong>Toast Error:</strong> @_lastError
-                </div>
-            }
-        </div>
-    </div>
-}
-
 @code {
     private BatteryReminder.Core.Models.BatteryState _batteryState = new();
     private AppSettings _settings = new();
     private bool _isAlertState = false;
-    private int _debugChargeLevel = 100;
-    private string _debugPowerSource = "AC";
-    private string? _lastError;
-    private string _notificationError = "";
-
-    private bool IsDebug =
-#if DEBUG
-        true;
-#else
-        false;
-#endif
+    private string? _notificationError;
 
     protected override async Task OnInitializedAsync()
     {
@@ -173,34 +116,11 @@
         if (NotificationService is WindowsNotificationService wns)
         {
             wns.ShowBatteryAlert(state.ChargeLevel, _settings.ThresholdPercentage, _settings.PlaySound);
-            _lastError = wns.LastError;
             _notificationError = wns.LastError ?? "";
         }
         else
         {
             NotificationService.ShowBatteryAlert(state.ChargeLevel, _settings.ThresholdPercentage, _settings.PlaySound);
-        }
-    }
-
-    private void ApplyDebugState()
-    {
-        if (BatteryService is FakeBatteryMonitorService fakeService)
-        {
-            fakeService.SimulateStateChange(_debugChargeLevel, _debugPowerSource);
-        }
-    }
-
-    private void SendTestNotification()
-    {
-        if (NotificationService is WindowsNotificationService wns)
-        {
-            wns.ShowTestNotification();
-            _lastError = wns.LastError;
-            _notificationError = wns.LastError ?? "";
-        }
-        else
-        {
-            NotificationService.ShowTestNotification();
         }
     }
 
