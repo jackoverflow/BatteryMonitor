@@ -3,7 +3,7 @@
 html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:"Segoe UI Variable","Segoe UI",system-ui,sans-serif;font-size:14px;line-height:1.4}
 .app-header{display:flex;align-items:center;gap:8px;padding:12px 20px;background:var(--card);border-bottom:1px solid var(--border);font-size:15px;font-weight:600}
 .app-main{padding:16px 20px;display:grid;grid-template-columns:1fr 1fr;gap:16px;height:calc(100% - 49px);overflow:hidden}
-.card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:16px;box-shadow:0 1px 4px rgba(0,0,0,.04);display:flex;flex-direction:column}
+.card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:16px;box-shadow:0 1px 4px rgba(0,0,0,.04);display:flex;flex-direction:column;overflow-y:auto}
 .card-title{font-size:14px;font-weight:600;margin:0 0 12px}
 .batt-row{display:flex;align-items:baseline;gap:8px}
 .batt-pct{font-size:32px;font-weight:600;font-variant-numeric:tabular-nums}

@@ -11,7 +11,13 @@ public static class MauiProgram
     {
         AppDomain.CurrentDomain.UnhandledException += (sender, args) =>
         {
-            Console.WriteLine($"[GLOBAL] Unhandled Exception: {args.ExceptionObject}");
+            ToastLogger.Log($"[AppDomain] {args.ExceptionObject}");
+        };
+
+        TaskScheduler.UnobservedTaskException += (sender, args) =>
+        {
+            ToastLogger.Log($"[Task] {args.Exception}");
+            args.SetObserved();
         };
 
         var builder = MauiApp.CreateBuilder();

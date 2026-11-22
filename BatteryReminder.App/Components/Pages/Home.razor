@@ -9,126 +9,116 @@
 @inject INotificationService NotificationService
 @inject IStartupService StartupService
 
-@try
+@if (!string.IsNullOrEmpty(_notificationError))
 {
-    @if (!string.IsNullOrEmpty(_notificationError))
-    {
-        <div class="alert">
-            <span>⚠</span> TOAST ERROR: @_notificationError
-        </div>
-    }
-
-    @if (!string.IsNullOrEmpty(_initError))
-    {
-        <div class="alert">
-            <span>⚠</span> Initialization Error: @_initError
-        </div>
-    }
-
-    <div class="card">
-        <h3 class="card-title">Battery Status</h3>
-        @if (_batteryState != null)
-        {
-            <div class="batt-row">
-                <span class="batt-pct">@_batteryState.ChargeLevel%</span>
-                <span class="batt-label">Battery Level</span>
-            </div>
-            <div class="batt-track">
-                <div class="batt-fill @GetFillClass()" style="width: @(_batteryState?.ChargeLevel ?? 0)%"></div>
-            </div>
-            <span class="pill @(_batteryState.PowerSource == "AC" ? "ac" : "")">
-                @(_batteryState.PowerSource == "AC" ? "⚡ Plugged in" : "🔋 On battery")
-            </span>
-            <div class="muted">Last updated: @_batteryState.LastUpdated.ToLocalTime().ToString("HH:mm:ss")</div>
-            @if (_isAlertState && _settings?.ShowDesktopNotification == true)
-            {
-                <div class="alert">
-                    <span>⚠</span> Plug in your charger
-                </div>
-            }
-        }
-        else
-        {
-            <div class="muted">Loading battery state...</div>
-        }
+    <div class="alert">
+        <span>⚠</span> TOAST ERROR: @_notificationError
     </div>
+}
 
-    @if (_settings != null)
+@if (!string.IsNullOrEmpty(_initError))
+{
+    <div class="alert">
+        <span>⚠</span> Initialization Error: @_initError
+    </div>
+}
+
+<div class="card">
+    <h3 class="card-title">Battery Status</h3>
+    @if (_batteryState != null)
     {
-        <div class="card">
-            <h3 class="card-title">Settings</h3>
-            @if (_isLoading)
-            {
-                <div class="muted" style="text-align:center;padding:20px">Loading settings...</div>
-            }
-            else
-            {
-                @if (_showMessage)
-                {
-                    <div class="alert alert--@_messageClass">
-                        @_message
-                    </div>
-                }
-
-                <div class="slider-row">
-                    <label style="min-width:120px">Alert threshold</label>
-                    <input type="range" min="5" max="50" step="5" @bind="_settings.ThresholdPercentage" @bind:event="oninput" />
-                    <span class="slider-val">@_settings.ThresholdPercentage%</span>
-                </div>
-
-                <div class="slider-row">
-                    <label style="min-width:120px">Cooldown</label>
-                    <input type="range" min="0" max="30" step="1" @bind="_settings.CooldownMinutes" @bind:event="oninput" />
-                    <span class="slider-val">@_settings.CooldownMinutes min</span>
-                </div>
-
-                <div class="row">
-                    <label>Monitoring Enabled</label>
-                    <span class="switch"><input type="checkbox" @bind="_settings.IsMonitoringEnabled" /><span class="sl"></span></span>
-                </div>
-
-                <div class="row">
-                    <label>Desktop Notifications</label>
-                    <span class="switch"><input type="checkbox" @bind="_settings.ShowDesktopNotification" /><span class="sl"></span></span>
-                </div>
-
-                <div class="row">
-                    <label>Play Sound</label>
-                    <span class="switch"><input type="checkbox" @bind="_settings.PlaySound" /><span class="sl"></span></span>
-                </div>
-
-                <div class="row">
-                    <label>Minimize to Tray</label>
-                    <span class="switch"><input type="checkbox" @bind="_settings.MinimizeToTray" /><span class="sl"></span></span>
-                </div>
-
-                <div class="row">
-                    <label>Launch at Startup</label>
-                    <span class="switch"><input type="checkbox" @bind="_settings.LaunchAtStartup" /><span class="sl"></span></span>
-                </div>
-
-                <div class="btn-row">
-                    <button type="button" class="btn" @onclick="HandleSave" disabled="@_isSaving">
-                        @(_isSaving ? "Saving..." : "Save")
-                    </button>
-                </div>
-            }
+        <div class="batt-row">
+            <span class="batt-pct">@_batteryState.ChargeLevel%</span>
+            <span class="batt-label">Battery Level</span>
         </div>
+        <div class="batt-track">
+            <div class="batt-fill @GetFillClass()" style="width: @(_batteryState?.ChargeLevel ?? 0)%"></div>
+        </div>
+        <span class="pill @(_batteryState.PowerSource == "AC" ? "ac" : "")">
+            @(_batteryState.PowerSource == "AC" ? "⚡ Plugged in" : "🔋 On battery")
+        </span>
+        <div class="muted">Last updated: @_batteryState.LastUpdated.ToLocalTime().ToString("HH:mm:ss")</div>
+        <div class="muted">Diagnostics log: @ToastLogger.LogPath</div>
+        @if (_isAlertState && _settings?.ShowDesktopNotification == true)
+        {
+            <div class="alert">
+                <span>⚠</span> Plug in your charger
+            </div>
+        }
     }
     else
     {
-        <div class="card">
-            <h3 class="card-title">Settings</h3>
-            <div class="muted" style="text-align:center;padding:20px">Loading settings...</div>
-        </div>
+        <div class="muted">Loading battery state...</div>
     }
-}
-catch (Exception ex)
+</div>
+
+@if (_settings != null)
 {
-    <div style="padding: 20px; color: red; font-family: monospace;">
-        <h3>REAL ERROR:</h3>
-        <p>@ex.Message</p>
-        <pre>@ex.StackTrace</pre>
+    <div class="card">
+        <h3 class="card-title">Settings</h3>
+        @if (_isLoading)
+        {
+            <div class="muted" style="text-align:center;padding:20px">Loading settings...</div>
+        }
+        else
+        {
+            @if (_showMessage)
+            {
+                <div class="alert alert--@_messageClass">
+                    @_message
+                </div>
+            }
+
+            <div class="slider-row">
+                <label style="min-width:120px">Alert threshold</label>
+                <input type="range" min="5" max="50" step="5" @bind="_settings.ThresholdPercentage" @bind:event="oninput" />
+                <span class="slider-val">@_settings.ThresholdPercentage%</span>
+            </div>
+
+            <div class="slider-row">
+                <label style="min-width:120px">Cooldown</label>
+                <input type="range" min="0" max="30" step="1" @bind="_settings.CooldownMinutes" @bind:event="oninput" />
+                <span class="slider-val">@_settings.CooldownMinutes min</span>
+            </div>
+
+            <div class="row">
+                <label>Monitoring Enabled</label>
+                <span class="switch"><input type="checkbox" @bind="_settings.IsMonitoringEnabled" /><span class="sl"></span></span>
+            </div>
+
+            <div class="row">
+                <label>Desktop Notifications</label>
+                <span class="switch"><input type="checkbox" @bind="_settings.ShowDesktopNotification" /><span class="sl"></span></span>
+            </div>
+
+            <div class="row">
+                <label>Play Sound</label>
+                <span class="switch"><input type="checkbox" @bind="_settings.PlaySound" /><span class="sl"></span></span>
+            </div>
+
+            <div class="row">
+                <label>Minimize to Tray</label>
+                <span class="switch"><input type="checkbox" @bind="_settings.MinimizeToTray" /><span class="sl"></span></span>
+            </div>
+
+            <div class="row">
+                <label>Launch at Startup</label>
+                <span class="switch"><input type="checkbox" @bind="_settings.LaunchAtStartup" /><span class="sl"></span></span>
+            </div>
+
+            <div class="btn-row">
+                <button type="button" class="btn" @onclick="HandleSave" disabled="@_isSaving">
+                    @(_isSaving ? "Saving..." : "Save")
+                </button>
+            </div>
+        }
+    </div>
+}
+else
+{
+    <div class="card">
+        <h3 class="card-title">Settings</h3>
+        <div class="muted" style="text-align:center;padding:20px">Loading settings...</div>
     </div>
 }
 
@@ -143,6 +133,8 @@ catch (Exception ex)
     private bool _showMessage = false;
     private string _message = string.Empty;
     private string _messageClass = "success";
+    private System.Threading.PeriodicTimer? _pollTimer;
+    private CancellationTokenSource? _pollTimerCts;
 
     protected override async Task OnInitializedAsync()
     {
@@ -165,12 +157,59 @@ catch (Exception ex)
             }
             
             EvaluateAlertState();
+            
+            // Start fallback polling timer for sleep/wake scenarios
+            _pollTimerCts = new CancellationTokenSource();
+            _pollTimer = new System.Threading.PeriodicTimer(TimeSpan.FromSeconds(60));
+            _ = RunPollingLoopAsync(_pollTimerCts.Token);
         }
         catch (Exception ex)
         {
             _initError = ex.Message;
             _isLoading = false;
             Console.WriteLine($"[Home.razor] CRITICAL ERROR in OnInitializedAsync: {ex}");
+            ToastLogger.Log($"[Home.razor] CRITICAL ERROR in OnInitializedAsync: {ex}");
+        }
+    }
+
+    private async Task RunPollingLoopAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            while (await _pollTimer!.WaitForNextTickAsync(cancellationToken))
+            {
+                try
+                {
+                    if (_settings == null) return;
+                    
+                    var currentState = BatteryService.CurrentState;
+                    if (currentState != null)
+                    {
+                        var result = EvaluateAlertState();
+                        
+                        if (result == EvaluationResult.AlertRequired && _settings?.ShowDesktopNotification == true)
+                        {
+                            TryRaiseAlert(currentState);
+                        }
+                        
+                        await InvokeAsync(() => StateHasChanged());
+                    }
+                }
+                catch (Exception ex)
+                {
+                    ToastLogger.Log($"[PollTimer] {ex}");
+                    Console.WriteLine($"[PollTimer] {ex}");
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Expected on shutdown
+        }
+        catch (Exception ex)
+        {
+            ToastLogger.Log($"[PollTimer] Fatal: {ex}");
+            Console.WriteLine($"[PollTimer] Fatal: {ex}");
         }
     }
 
@@ -192,7 +231,8 @@ catch (Exception ex)
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[Home.razor] ERROR in OnBatteryStateChanged: {ex}");
+            ToastLogger.Log($"[BatteryStateChanged] {ex}");
+            Console.WriteLine($"[BatteryStateChanged] {ex}");
         }
     }
 
@@ -206,7 +246,8 @@ catch (Exception ex)
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[Home.razor] ERROR in EvaluateAlertState: {ex}");
+            ToastLogger.Log($"[EvaluateAlertState] {ex}");
+            Console.WriteLine($"[EvaluateAlertState] {ex}");
             return EvaluationResult.NoAction;
         }
     }
@@ -227,7 +268,8 @@ catch (Exception ex)
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[Home.razor] ERROR in TryRaiseAlert: {ex}");
+            ToastLogger.Log($"[TryRaiseAlert] {ex}");
+            Console.WriteLine($"[TryRaiseAlert] {ex}");
         }
     }
 
@@ -243,7 +285,8 @@ catch (Exception ex)
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[Home.razor] ERROR in GetFillClass: {ex}");
+            ToastLogger.Log($"[GetFillClass] {ex}");
+            Console.WriteLine($"[GetFillClass] {ex}");
             return "";
         }
     }
@@ -269,7 +312,8 @@ catch (Exception ex)
             _message = $"Failed to save settings: {ex.Message}";
             _messageClass = "danger";
             _showMessage = true;
-            Console.WriteLine($"[Home.razor] ERROR in HandleSave: {ex}");
+            ToastLogger.Log($"[HandleSave] {ex}");
+            Console.WriteLine($"[HandleSave] {ex}");
         }
         finally
         {
@@ -281,12 +325,17 @@ catch (Exception ex)
     {
         try
         {
+            _pollTimerCts?.Cancel();
+            _pollTimerCts?.Dispose();
+            _pollTimer?.Dispose();
+            
             BatteryService.StateChanged -= OnBatteryStateChanged;
             BatteryService.StopMonitoring();
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[Home.razor] ERROR in Dispose: {ex}");
+            ToastLogger.Log($"[Dispose] {ex}");
+            Console.WriteLine($"[Dispose] {ex}");
         }
     }
 }

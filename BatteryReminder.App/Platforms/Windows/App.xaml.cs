@@ -60,11 +60,11 @@ public partial class App : MauiWinUIApplication
 
         base.OnLaunched(args);
 
-        // Configure native window size and position
+        // Configure native window size and position AFTER base.OnLaunched
         ConfigureNativeWindow();
 
         // Initialize tray service after the main window is created
-        var mauiWindow = Microsoft.Maui.Controls.Application.Current?.Windows[0];
+        var mauiWindow = Microsoft.Maui.Controls.Application.Current?.Windows?.FirstOrDefault();
         if (mauiWindow != null)
         {
             var services = IPlatformApplication.Current?.Services;
@@ -83,37 +83,36 @@ public partial class App : MauiWinUIApplication
     {
         try
         {
-            var window = Microsoft.Maui.Controls.Application.Current?.Windows[0];
-            if (window?.Handler?.PlatformView is Microsoft.UI.Xaml.Window nativeWindow)
+            var win = Microsoft.Maui.Controls.Application.Current?.Windows?.FirstOrDefault();
+            if (win != null)
             {
-                var appWindow = nativeWindow.AppWindow;
-                if (appWindow != null)
+                var platformWin = win.Handler?.PlatformView as Microsoft.UI.Xaml.Window;
+                var appWin = platformWin?.AppWindow;
+                if (appWin != null)
                 {
-                    const int width = 820;
-                    const int height = 600;
-                    const int minWidth = 760;
-                    const int minHeight = 560;
+                    const int width = 860;
+                    const int height = 640;
 
                     // Set fixed size
-                    appWindow.Resize(new SizeInt32(width, height));
-
-                    // Set minimum size via presenter
-                    var presenter = appWindow.Presenter as OverlappedPresenter;
-                    if (presenter != null)
-                    {
-                        presenter.IsResizable = true;
-                    }
+                    appWin.Resize(new SizeInt32(width, height));
 
                     // Center on primary display
                     var displayArea = DisplayArea.Primary;
                     if (displayArea != null)
                     {
-                        var workArea = displayArea.WorkArea;
+                        var workArea = displayArea.OuterBounds;
                         int x = workArea.X + (workArea.Width - width) / 2;
                         int y = workArea.Y + (workArea.Height - height) / 2;
-                        appWindow.MoveAndResize(new RectInt32(x, y, width, height));
+                        appWin.MoveAndResize(new RectInt32(x, y, width, height));
                     }
                 }
+            }
+
+            // Set window title
+            var mauiWin = Microsoft.Maui.Controls.Application.Current?.Windows?.FirstOrDefault();
+            if (mauiWin != null)
+            {
+                mauiWin.Title = "Battery Reminder";
             }
         }
         catch (Exception ex)
