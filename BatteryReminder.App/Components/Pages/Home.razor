@@ -25,6 +25,14 @@
     </div>
 }
 
+@if (_showSuccessMessage)
+{
+    <div class="floating-toast">
+        <span>✓ Settings saved successfully!</span>
+        <button class="toast-close-btn" @onclick="DismissSuccessMessage" aria-label="Close">×</button>
+    </div>
+}
+
 <div class="card">
     <h3 class="card-title">Battery Status</h3>
     @if (_batteryState != null)
@@ -40,7 +48,7 @@
             @(_batteryState.PowerSource == "AC" ? "⚡ Plugged in" : "🔋 On battery")
         </span>
         <div class="muted">Last updated: @_batteryState.LastUpdated.ToLocalTime().ToString("HH:mm:ss")</div>
-        <div class="muted">Diagnostics log: @ToastLogger.LogPath</div>
+        <div class="muted log-path" title="@ToastLogger.LogPath">Diagnostics log: @ToastLogger.LogPath</div>
         @if (_isAlertState && _settings?.ShowDesktopNotification == true)
         {
             <div class="alert">
@@ -64,13 +72,6 @@
         }
         else
         {
-            @if (_showMessage)
-            {
-                <div class="alert alert--@_messageClass">
-                    @_message
-                </div>
-            }
-
             <div class="slider-row">
                 <label style="min-width:120px">Alert threshold</label>
                 <input type="range" min="5" max="50" step="5" @bind="_settings.ThresholdPercentage" @bind:event="oninput" />
@@ -132,11 +133,10 @@ else
     private string? _initError;
     private bool _isLoading = true;
     private bool _isSaving = false;
-    private bool _showMessage = false;
-    private string _message = string.Empty;
-    private string _messageClass = "success";
+    private bool _showSuccessMessage = false;
     private System.Threading.PeriodicTimer? _pollTimer;
     private CancellationTokenSource? _pollTimerCts;
+    private bool _disposed;
 
     protected override async Task OnInitializedAsync()
     {
@@ -164,7 +164,7 @@ else
             // Start fallback polling timer for sleep/wake scenarios
             _pollTimerCts = new CancellationTokenSource();
             _pollTimer = new System.Threading.PeriodicTimer(TimeSpan.FromSeconds(60));
-            _ = RunPollingLoopAsync(_pollTimerCts.Token);
+            _ = PollLoopAsync(_pollTimerCts.Token);
         }
         catch (Exception ex)
         {
@@ -175,28 +175,24 @@ else
         }
     }
 
-    private async Task RunPollingLoopAsync(CancellationToken cancellationToken)
+    private async Task PollLoopAsync(CancellationToken ct)
     {
         try
         {
-            while (await _pollTimer!.WaitForNextTickAsync(cancellationToken))
+            while (await _pollTimer!.WaitForNextTickAsync(ct))
             {
+                if (_disposed) break;
                 try
                 {
-                    if (_settings == null) return;
-                    
-                    var currentState = BatteryService.CurrentState;
-                    if (currentState != null)
+                    if (_settings == null) continue;
+                    var s = BatteryService.CurrentState;
+                    if (s == null) continue;
+                    var result = ReminderService.EvaluateState(s.ChargeLevel, s.PowerSource, _settings);
+                    if (result == EvaluationResult.AlertRequired && _settings?.ShowDesktopNotification == true)
                     {
-                        var result = EvaluateAlertState();
-                        
-                        if (result == EvaluationResult.AlertRequired && _settings?.ShowDesktopNotification == true)
-                        {
-                            TryRaiseAlert(currentState);
-                        }
-                        
-                        await InvokeAsync(() => StateHasChanged());
+                        NotificationService.ShowBatteryAlert(s.ChargeLevel, _settings.ThresholdPercentage, _settings.PlaySound);
                     }
+                    await InvokeAsync(StateHasChanged);
                 }
                 catch (Exception ex)
                 {
@@ -205,32 +201,33 @@ else
                 }
             }
         }
-        catch (OperationCanceledException)
-        {
-            // Expected on shutdown
-        }
-        catch (Exception ex)
-        {
-            ToastLogger.Log($"[PollTimer] Fatal: {ex}");
-            Console.WriteLine($"[PollTimer] Fatal: {ex}");
-        }
+        catch (OperationCanceledException) { /* normal shutdown */ }
+        catch (Exception ex) { ToastLogger.Log($"[PollLoop] {ex}"); Console.WriteLine($"[PollLoop] {ex}"); }
     }
 
-    private async void OnBatteryStateChanged(object sender, BatteryReminder.Core.Models.BatteryState e)
+    private void OnBatteryStateChanged(object? sender, BatteryReminder.Core.Models.BatteryState s)
     {
+        if (_disposed) return;
+        if (_settings == null) return;
         try
         {
-            if (_settings == null) return;
-
-            _batteryState = e;
-            var result = EvaluateAlertState();
-            
+            var result = ReminderService.EvaluateState(s.ChargeLevel, s.PowerSource, _settings);
             if (result == EvaluationResult.AlertRequired && _settings?.ShowDesktopNotification == true)
             {
-                TryRaiseAlert(_batteryState);
+                NotificationService.ShowBatteryAlert(s.ChargeLevel, _settings.ThresholdPercentage, _settings.PlaySound);
             }
-            
-            await InvokeAsync(() => StateHasChanged());
+            var task = InvokeAsync(StateHasChanged);
+            if (!task.IsCompletedSuccessfully)
+            {
+                _ = task.ContinueWith(t => 
+                {
+                    if (t.IsFaulted)
+                    {
+                        ToastLogger.Log($"[InvokeAsync] {t.Exception}");
+                        Console.WriteLine($"[InvokeAsync] {t.Exception}");
+                    }
+                }, TaskContinuationOptions.OnlyOnFaulted);
+            }
         }
         catch (Exception ex)
         {
@@ -281,22 +278,29 @@ else
         try
         {
             _isSaving = true;
-            _showMessage = false;
-
+            
             await DatabaseService.SaveSettingsAsync(_settings);
             
             // Apply startup setting immediately
             await StartupService.SetLaunchAtStartupAsync(_settings?.LaunchAtStartup ?? false);
             
-            _message = "Settings saved successfully!";
-            _messageClass = "success";
-            _showMessage = true;
+            _showSuccessMessage = true;
+            
+            // Auto-dismiss after 3 seconds
+            _ = Task.Delay(3000).ContinueWith(async _ => 
+            { 
+                await InvokeAsync(() => 
+                { 
+                    if (!_disposed) 
+                    { 
+                        _showSuccessMessage = false; 
+                        StateHasChanged(); 
+                    } 
+                }); 
+            });
         }
         catch (Exception ex)
         {
-            _message = $"Failed to save settings: {ex.Message}";
-            _messageClass = "danger";
-            _showMessage = true;
             ToastLogger.Log($"[HandleSave] {ex}");
             Console.WriteLine($"[HandleSave] {ex}");
         }
@@ -306,8 +310,11 @@ else
         }
     }
 
+    private void DismissSuccessMessage() => _showSuccessMessage = false;
+
     public void Dispose()
     {
+        _disposed = true;
         try
         {
             _pollTimerCts?.Cancel();
