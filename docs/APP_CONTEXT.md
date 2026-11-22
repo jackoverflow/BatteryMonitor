@@ -394,7 +394,50 @@ Define this workflow for future AI-assisted development:
 - Confirm names and types from the current source before writing code.
 - Ask for additional files when the available context is insufficient.
 
-## 19. Verification Report
+## 19. Known Future Roadmap
+
+The following features are planned but not yet implemented. AI assistants should align suggestions with this roadmap and avoid duplicating planned work.
+
+| Feature | Description | Priority | Related Files |
+|---------|-------------|----------|---------------|
+| **PeriodicTimer Fallback** | 60-second `PeriodicTimer` to catch battery changes missed during sleep/hibernation | High | `Home.razor`, `MauiBatteryMonitorService.cs` |
+| **Hardware Unsupported Handling** | Graceful degradation when `Battery.ChargeLevel` returns -1 (desktops/VMs) | High | `MauiBatteryMonitorService.cs`, `Home.razor` |
+| **CI/CD Pipeline** | GitHub Actions for build, test, and validation on PR/merge | High | `.github/workflows/` (to be created) |
+| **Tray Context Menu** | Right-click menu on tray icon (requires H.NotifyIcon upgrade or native MenuFlyout) | Medium | `Platforms/Windows/App.xaml.cs`, `WindowsTrayService.cs` |
+| **Audit Log UI** | View `ReminderLog` entries in Settings or separate page | Low | `Home.razor`, `DatabaseService.cs` |
+| **Localization Support** | Resource files for multi-language support | Low | `Resources/`, `Home.razor`, `Settings` components |
+
+## 20. AI Context Loading Order
+
+AI assistants must load context in this priority order to avoid contradictory advice:
+
+1. **`ARCHITECTURE.md`** — Architectural boundaries, dependency rules, invariants, extension guidelines
+2. **`APP_CONTEXT.md`** — Project identity, tech stack, repo structure, commands, known limitations
+3. **Relevant source files** — Only the files directly relevant to the current task
+
+Do not skip to source files without reading both context documents first.
+
+## 21. Issue Tracker for Inconsistencies
+
+Known inconsistencies and documentation debts are tracked in the project issue tracker (GitHub Issues). Do not maintain inline lists in this document.
+
+- See: **GitHub Issues** for current inconsistencies, documentation debts, and cleanup tasks.
+- Do not add inline inconsistency lists to this document — they become stale immediately.
+
+## 22. Glossary of Domain Terms
+
+| Term | Definition |
+|------|------------|
+| **Cycle** | A single discharge period from when the charger is unplugged (AC → Battery) until the charger is plugged back in (Battery → AC) or battery charges above threshold. The alert state resets at cycle boundaries. |
+| **Cooldown** | Minimum time (in minutes) that must elapse between two alert notifications within the same discharge cycle. Prevents notification spam when battery level fluctuates near the threshold. Configured via `AppSettings.CooldownMinutes`. |
+| **AUMID** | Application User Model ID (`BatteryReminder.App`). Required for Windows Toast notifications to appear correctly in Action Center and respect user notification settings. Set via `SetCurrentProcessExplicitAppUserModelID`. |
+| **AppDataDirectory** | Per-user application data folder (`%LOCALAPPDATA%\BatteryReminder\` on Windows). Used for SQLite database (`batteryreminder.db3`) and diagnostics log (`toast_log.txt`). Accessed via `FileSystem.AppDataDirectory` (MAUI Essentials). |
+| **MAUI Blazor Hybrid** | .NET MAUI application pattern where Blazor WebView hosts the UI (Razor components) while MAUI provides native platform access (battery, windowing, tray). |
+| **ToastScenario.Reminder** | Windows Toast scenario that keeps the notification on screen until dismissed by the user (up to ~25 seconds), without looping the sound. Used for battery alerts. |
+| **Cycle Reset** | The alert state (`HasAlertedInCurrentCycle`) is cleared when: (a) power source changes to AC, OR (b) battery level rises above the configured threshold. |
+| **ToastLogger** | Static diagnostic logger (`BatteryReminder.App.Services.ToastLogger`) that writes timestamped entries to `toast_log.txt` in `AppDataDirectory`. Used for debugging notification and background handler issues. |
+
+## 23. Verification Report
 
 ### Facts Verified from Repository
 - All projects build successfully (`dotnet build` passes)
