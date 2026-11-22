@@ -8,7 +8,13 @@ namespace BatteryReminder.App.Services;
 public class WindowsNotificationService : INotificationService
 {
     public string? LastError { get; private set; }
+    private readonly IToastLogger _toastLogger;
     private const string AppUserModelId = "BatteryReminder.App";
+
+    public WindowsNotificationService(IToastLogger toastLogger)
+    {
+        _toastLogger = toastLogger;
+    }
 
     public void ShowBatteryAlert(int batteryLevel, int threshold, bool playSound)
     {
@@ -35,12 +41,12 @@ public class WindowsNotificationService : INotificationService
             var toastNotification = new ToastNotification(toastXml);
             var notifier = ToastNotificationManager.CreateToastNotifier(AppUserModelId);
             notifier.Show(toastNotification);
-            Console.WriteLine($"[Notification] Battery alert toast shown (scenario=Reminder, sound={playSound})");
+            _toastLogger.Log($"[Notification] Battery alert toast shown (scenario=Reminder, sound={playSound})");
         }
         catch (Exception ex)
         {
             LastError = ex.Message;
-            Console.WriteLine($"[Notification] Toast exception: {ex}");
+            _toastLogger.Log($"[Notification] Toast exception: {ex}");
         }
     }
 
@@ -69,12 +75,12 @@ public class WindowsNotificationService : INotificationService
             var toastNotification = new ToastNotification(toastXml);
             var notifier = ToastNotificationManager.CreateToastNotifier(AppUserModelId);
             notifier.Show(toastNotification);
-            Console.WriteLine($"[Notification] Test toast shown (scenario=Reminder)");
+            _toastLogger.Log($"[Notification] Test toast shown (scenario=Reminder)");
         }
         catch (Exception ex)
         {
             LastError = ex.Message;
-            Console.WriteLine($"[Notification] Toast exception: {ex}");
+            _toastLogger.Log($"[Notification] Toast exception: {ex}");
         }
     }
 }

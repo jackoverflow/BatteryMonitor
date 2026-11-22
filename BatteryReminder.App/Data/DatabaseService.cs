@@ -1,6 +1,5 @@
 using BatteryReminder.Core.Models;
 using SQLite;
-using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
 
@@ -15,7 +14,6 @@ public class DatabaseService : IDatabaseService
         var dbPath = Path.Combine(FileSystem.AppDataDirectory, "batteryreminder.db3");
         _database = new SQLiteAsyncConnection(dbPath);
         _database.CreateTableAsync<AppSettings>().Wait();
-        _database.CreateTableAsync<ReminderLog>().Wait();
     }
 
     public async Task<AppSettings> GetSettingsAsync()
@@ -46,18 +44,5 @@ public class DatabaseService : IDatabaseService
         {
             await _database.UpdateAsync(settings);
         }
-    }
-
-    public async Task AddLogAsync(ReminderLog log)
-    {
-        await _database.InsertAsync(log);
-    }
-
-    public async Task<List<ReminderLog>> GetLogsAsync(int limit = 100)
-    {
-        return await _database.Table<ReminderLog>()
-            .OrderByDescending(l => l.Timestamp)
-            .Take(limit)
-            .ToListAsync();
     }
 }

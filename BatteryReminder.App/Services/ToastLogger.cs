@@ -2,14 +2,14 @@ using Microsoft.Maui.Storage;
 
 namespace BatteryReminder.App.Services;
 
-public static class ToastLogger
+public class ToastLogger : IToastLogger
 {
     private static readonly string _logPath = Path.Combine(FileSystem.AppDataDirectory, "toast_log.txt");
-    private static readonly object _lock = new();
+    private readonly object _lock = new();
 
-    public static string LogPath => _logPath;
+    public string LogPath => _logPath;
 
-    public static void Log(string message)
+    public void Log(string message)
     {
         try
         {

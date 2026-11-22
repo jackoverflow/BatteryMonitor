@@ -142,7 +142,7 @@ public class ReminderStateServiceTests
         Assert.Equal(EvaluationResult.AlreadyAlerting, result);
     }
 
-    [Fact]
+[Fact]
     public void EvaluateState_AlertFiresAfterCooldown_WhenTimeSinceLastAlertExceedsCooldown()
     {
         var settings = new AppSettings
@@ -159,6 +159,31 @@ public class ReminderStateServiceTests
         var result = _service.EvaluateState(15, "Battery", settings);
 
         Assert.Equal(EvaluationResult.AlertRequired, result);
+    }
+
+    [Fact]
+    public void EvaluateState_AlertFiresImmediately_AfterResetByACPower_EvenWithinCooldown()
+    {
+        var settings = new AppSettings
+        {
+            ThresholdPercentage = 20,
+            IsMonitoringEnabled = true,
+            ShowDesktopNotification = true,
+            PlaySound = false,
+            CooldownMinutes = 10
+        };
+
+        // Initial alert
+        var result1 = _service.EvaluateState(20, "Battery", settings);
+        Assert.Equal(EvaluationResult.AlertRequired, result1);
+
+        // Immediately plug in AC (cycle reset)
+        var result2 = _service.EvaluateState(20, "AC", settings);
+        Assert.Equal(EvaluationResult.StateReset, result2);
+
+        // Unplug AC within cooldown window - should alert immediately because cycle was reset
+        var result3 = _service.EvaluateState(15, "Battery", settings);
+        Assert.Equal(EvaluationResult.AlertRequired, result3);
     }
 
     [Fact]

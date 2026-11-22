@@ -8,6 +8,4 @@ public interface IDatabaseService
 {
     Task<AppSettings> GetSettingsAsync();
     Task SaveSettingsAsync(AppSettings settings);
-    Task AddLogAsync(ReminderLog log);
-    Task<List<ReminderLog>> GetLogsAsync(int limit = 100);
 }

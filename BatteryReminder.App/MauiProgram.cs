@@ -11,12 +11,14 @@ public static class MauiProgram
     {
         AppDomain.CurrentDomain.UnhandledException += (sender, args) =>
         {
-            ToastLogger.Log($"[AppDomain] {args.ExceptionObject}");
+            var logger = IPlatformApplication.Current?.Services?.GetService<IToastLogger>();
+            logger?.Log($"[AppDomain] {args.ExceptionObject}");
         };
 
         TaskScheduler.UnobservedTaskException += (sender, args) =>
         {
-            ToastLogger.Log($"[Task] {args.Exception}");
+            var logger = IPlatformApplication.Current?.Services?.GetService<IToastLogger>();
+            logger?.Log($"[Task] {args.Exception}");
             args.SetObserved();
         };
 
@@ -40,6 +42,7 @@ public static class MauiProgram
         builder.Services.AddSingleton<INotificationService, WindowsNotificationService>();
         builder.Services.AddSingleton<IWindowService, Platforms.Windows.Services.WindowsWindowService>();
         builder.Services.AddSingleton<IStartupService, Platforms.Windows.Services.WindowsStartupService>();
+        builder.Services.AddSingleton<IToastLogger, ToastLogger>();
         builder.Services.AddTransient<MainPage>();
 
 #if WINDOWS

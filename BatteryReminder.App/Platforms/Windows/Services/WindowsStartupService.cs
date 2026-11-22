@@ -23,6 +23,13 @@ public class WindowsStartupService : IStartupService
     {
         try
         {
+            // Validate executable path
+            if (string.IsNullOrEmpty(AppPath) || !AppPath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            {
+                Console.WriteLine($"[Startup] Invalid executable path: {AppPath}");
+                return Task.CompletedTask;
+            }
+
             using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true);
             if (key == null)
             {

@@ -121,13 +121,9 @@ None implemented. Single-user local desktop utility.
 - **Status Values**: N/A (configuration only)
 - **Constraints**: SQLite `[DefaultValue]` attributes; no validation attributes on model
 
-### ReminderLog
-- **Purpose**: Audit trail for alert events
-- **Definition**: `BatteryReminder.Core/Models/ReminderLog.cs`
-- **Relationships**: Independent audit table; linked via Timestamp
-- **Business Rules**: Insert-only; ordered by Timestamp desc
-- **Status Values**: Action string (e.g., "AlertTriggered", "StateReset")
-- **Constraints**: `[PrimaryKey, AutoIncrement]` on Id
+### ReminderLog (Removed)
+
+The `ReminderLog` entity was removed as it was unused. The audit trail feature was not implemented.
 
 ### BatteryState
 - **Purpose**: Runtime battery telemetry
@@ -230,13 +226,13 @@ None implemented. Single-user local desktop utility.
 |----------|--------|
 | **Database Technology** | SQLite (`sqlite-net-pcl` 1.11.285 + `SQLitePCLRaw.bundle_green` 2.1.11) |
 | **Database File** | `batteryreminder.db3` in `FileSystem.AppDataDirectory` |
-| **Important Tables** | `AppSettings` (config), `ReminderLog` (audit) |
-| **Relationships** | None (independent tables) |
+| **Important Tables** | `AppSettings` (config) |
+| **Relationships** | None |
 | **Migrations** | None (code-first, `CreateTableAsync` on init) |
 | **Data-Access Classes** | `DatabaseService` (singleton, `IDatabaseService`) |
 | **Transactions** | None explicit; individual async operations |
 | **Soft Deletion** | None |
-| **Auditing** | `ReminderLog` table (Timestamp, BatteryLevel, PowerSource, Action) — currently unused in UI |
+| **Auditing** | None (ReminderLog table removed) |
 | **Seed Data** | `GetSettingsAsync()` creates default `AppSettings` if missing |
 | **Validation** | SQLite constraints only; no model validation attributes |
 | **Tenant/Ownership** | Single-user local; no boundaries |
@@ -343,12 +339,10 @@ No environment variables are used or documented. All configuration is in SQLite 
 | H.NotifyIcon v2.4.1 lacks ContextMenu/ContextFlyout | `App.xaml.cs` uses only `DoubleClickCommand` | Users must double-click tray icon; no right-click menu | Tray UX | No |
 | Toast AUMID shortcut incomplete | `SetShortcutAppUserModelId` doesn't set `System.AppUserModel.ID` on `.lnk` | Toast may fail on fresh installs | Notification reliability | No |
 | Nullability warnings (CS8600/8602/8618/8622) | Build output shows 15+ warnings | Potential NRE at runtime | Services, Razor, WinUI | No |
-| ReminderLog table unused | `GetLogsAsync` uncalled; no UI | Wasted schema/storage | Audit/history feature | No |
 | PeriodicTimer fallback not implemented | `APP_CONTEXT.md` documents 60s fallback | Sleep/wake battery jumps missed | Battery monitoring accuracy | No |
 | Hardware unsupported not handled | `APP_CONTEXT.md` mentions graceful disable | App may crash on desktops/VMs | Battery monitoring | No |
 | No CI/CD pipeline | No GitHub Actions, no build validation | Undetected regressions | All changes | No |
 | APP_CONTEXT.md outdated | References deleted files (`Settings.razor`, `NavMenu.razor`), old slider ranges | Misleading for AI assistants | Documentation accuracy | No |
-| Bootstap CSS remnants | `wwwroot/lib/bootstrap/` present but unused | Confusion, extra size | Build output | No |
 
 ## 16. AI Coding Rules
 
@@ -446,7 +440,7 @@ Known inconsistencies and documentation debts are tracked in the project issue t
 - DI registrations in `MauiProgram.cs` match service implementations
 - Single-page dashboard (`Home.razor`) with battery status + settings
 - Window title "Battery Reminder" set in `App.xaml.cs`
-- WinUI window sizing 820×600 centered in `Platforms/Windows/App.xaml.cs`
+- WinUI window sizing 860×640 centered in `Platforms/Windows/App.xaml.cs`
 - Toast notifications use explicit AUMID notifier with `ToastScenario.Reminder`
 - Settings persist to SQLite; startup toggle writes to Registry
 - Single-instance mutex enforced in WinUI `App` constructor
@@ -462,7 +456,7 @@ Known inconsistencies and documentation debts are tracked in the project issue t
 - `BatteryReminder.App/` is the active MAUI project (has `MauiProgram.cs` with full DI)
 - Root-level duplicates are legacy from project template
 - `FakeBatteryMonitorService` is for debugging only (commented out in DI)
-- `ReminderLog` is for future audit feature
+- `ReminderLog` was removed (unused audit feature)
 - No authentication planned (single-user utility)
 
 ### Potential Inconsistencies Found

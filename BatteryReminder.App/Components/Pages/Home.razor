@@ -3,11 +3,13 @@
 @using BatteryReminder.Core.Models
 @using BatteryReminder.App.Services
 @using BatteryReminder.App.Data
+@using BatteryReminder.App.Helpers
 @inject IBatteryMonitorService BatteryService
 @inject IReminderStateService ReminderService
 @inject IDatabaseService DatabaseService
 @inject INotificationService NotificationService
 @inject IStartupService StartupService
+@inject IToastLogger ToastLogger
 
 @if (!string.IsNullOrEmpty(_notificationError))
 {
@@ -32,7 +34,7 @@
             <span class="batt-label">Battery Level</span>
         </div>
         <div class="batt-track">
-            <div class="batt-fill @GetFillClass()" style="width: @(_batteryState?.ChargeLevel ?? 0)%"></div>
+            <div class="batt-fill @BatteryUiHelper.GetFillClass(_batteryState.ChargeLevel, _settings?.ThresholdPercentage ?? 20)" style="width: @(_batteryState?.ChargeLevel ?? 0)%"></div>
         </div>
         <span class="pill @(_batteryState.PowerSource == "AC" ? "ac" : "")">
             @(_batteryState.PowerSource == "AC" ? "⚡ Plugged in" : "🔋 On battery")
@@ -142,10 +144,11 @@ else
         {
             _initError = null;
             _settings = await DatabaseService.GetSettingsAsync();
-            _isLoading = false;
             
             BatteryService.StateChanged += OnBatteryStateChanged;
             BatteryService.StartMonitoring();
+            
+            _isLoading = false;
             
             _batteryState = BatteryService.CurrentState;
             
@@ -270,24 +273,6 @@ else
         {
             ToastLogger.Log($"[TryRaiseAlert] {ex}");
             Console.WriteLine($"[TryRaiseAlert] {ex}");
-        }
-    }
-
-    private string GetFillClass()
-    {
-        try
-        {
-            var level = _batteryState?.ChargeLevel ?? 100;
-            var threshold = _settings?.ThresholdPercentage ?? 20;
-            if (level <= threshold) return "bad";
-            if (level <= threshold + 10) return "warn";
-            return "";
-        }
-        catch (Exception ex)
-        {
-            ToastLogger.Log($"[GetFillClass] {ex}");
-            Console.WriteLine($"[GetFillClass] {ex}");
-            return "";
         }
     }
 
