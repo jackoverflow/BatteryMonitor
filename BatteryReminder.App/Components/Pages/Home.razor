@@ -87,27 +87,27 @@
 
             <div class="row">
                 <label>Monitoring Enabled</label>
-                <span class="switch"><input type="checkbox" @bind="_settings.IsMonitoringEnabled" /><span class="sl"></span></span>
+                <label class="switch"><input type="checkbox" checked="@_settings.IsMonitoringEnabled" @onchange="OnMonitoringEnabledChanged" /><span class="sl"></span></label>
             </div>
 
             <div class="row">
                 <label>Desktop Notifications</label>
-                <span class="switch"><input type="checkbox" @bind="_settings.ShowDesktopNotification" /><span class="sl"></span></span>
+                <label class="switch"><input type="checkbox" checked="@_settings.ShowDesktopNotification" @onchange="OnDesktopNotificationsChanged" /><span class="sl"></span></label>
             </div>
 
             <div class="row">
                 <label>Play Sound</label>
-                <span class="switch"><input type="checkbox" @bind="_settings.PlaySound" /><span class="sl"></span></span>
+                <label class="switch"><input type="checkbox" checked="@_settings.PlaySound" @onchange="OnPlaySoundChanged" /><span class="sl"></span></label>
             </div>
 
             <div class="row">
                 <label>Minimize to Tray</label>
-                <span class="switch"><input type="checkbox" checked="@_settings.MinimizeToTray" @onchange="OnMinimizeToTrayChanged" /><span class="sl"></span></span>
+                <label class="switch"><input type="checkbox" checked="@_settings.MinimizeToTray" @onchange="OnMinimizeToTrayChanged" /><span class="sl"></span></label>
             </div>
 
             <div class="row">
                 <label>Launch at Startup</label>
-                <span class="switch"><input type="checkbox" checked="@_settings.LaunchAtStartup" @onchange="OnLaunchAtStartupChanged" /><span class="sl"></span></span>
+                <label class="switch"><input type="checkbox" checked="@_settings.LaunchAtStartup" @onchange="OnLaunchAtStartupChanged" /><span class="sl"></span></label>
             </div>
 
             <div class="btn-row">
@@ -327,15 +327,40 @@ else
         }
     }
 
+    private static bool GetCheckedValue(ChangeEventArgs e)
+    {
+        return e.Value is bool value
+            ? value
+            : bool.TryParse(e.Value?.ToString(), out var parsed) && parsed;
+    }
+
+    private void OnMonitoringEnabledChanged(ChangeEventArgs e)
+    {
+        _settings.IsMonitoringEnabled = GetCheckedValue(e);
+        ToastLogger.Log($"[UI] IsMonitoringEnabled -> {_settings.IsMonitoringEnabled}");
+    }
+
+    private void OnDesktopNotificationsChanged(ChangeEventArgs e)
+    {
+        _settings.ShowDesktopNotification = GetCheckedValue(e);
+        ToastLogger.Log($"[UI] ShowDesktopNotification -> {_settings.ShowDesktopNotification}");
+    }
+
+    private void OnPlaySoundChanged(ChangeEventArgs e)
+    {
+        _settings.PlaySound = GetCheckedValue(e);
+        ToastLogger.Log($"[UI] PlaySound -> {_settings.PlaySound}");
+    }
+
     private void OnMinimizeToTrayChanged(ChangeEventArgs e)
     {
-        _settings.MinimizeToTray = (bool)e.Value;
+        _settings.MinimizeToTray = GetCheckedValue(e);
         ToastLogger.Log($"[UI] MinimizeToTray -> {_settings.MinimizeToTray}");
     }
 
     private void OnLaunchAtStartupChanged(ChangeEventArgs e)
     {
-        _settings.LaunchAtStartup = (bool)e.Value;
+        _settings.LaunchAtStartup = GetCheckedValue(e);
         ToastLogger.Log($"[UI] LaunchAtStartup -> {_settings.LaunchAtStartup}");
     }
 
