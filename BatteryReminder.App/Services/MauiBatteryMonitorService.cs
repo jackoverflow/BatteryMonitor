@@ -7,19 +7,30 @@ namespace BatteryReminder.App.Services;
 public class MauiBatteryMonitorService : IBatteryMonitorService
 {
     private bool _isMonitoring;
-    private BatteryReminder.Core.Models.BatteryState _currentState;
 
     public MauiBatteryMonitorService()
     {
-        _currentState = new BatteryReminder.Core.Models.BatteryState
-        {
-            ChargeLevel = (int)(Battery.Default.ChargeLevel * 100),
-            PowerSource = MapPowerSource(Battery.Default.PowerSource),
-            LastUpdated = DateTime.UtcNow
-        };
     }
 
-    public BatteryReminder.Core.Models.BatteryState CurrentState => _currentState;
+    public BatteryReminder.Core.Models.BatteryState CurrentState
+    {
+        get
+        {
+            int level = (int)Math.Round(Battery.Default.ChargeLevel * 100.0);
+            string powerSource = Battery.Default.PowerSource switch
+            {
+                BatteryPowerSource.AC => "AC",
+                BatteryPowerSource.Usb => "AC",
+                _ => "Battery"
+            };
+            return new BatteryReminder.Core.Models.BatteryState
+            {
+                ChargeLevel = level,
+                PowerSource = powerSource,
+                LastUpdated = DateTime.Now
+            };
+        }
+    }
 
     public event EventHandler<BatteryReminder.Core.Models.BatteryState> StateChanged;
 
@@ -39,33 +50,10 @@ public class MauiBatteryMonitorService : IBatteryMonitorService
         _isMonitoring = false;
     }
 
-    private void OnBatteryInfoChanged(object sender, BatteryInfoChangedEventArgs e)
+    private void OnBatteryInfoChanged(object? sender, BatteryInfoChangedEventArgs e)
     {
-        UpdateState(e.ChargeLevel, e.PowerSource);
-    }
-
-    private void UpdateState(double chargeLevel, BatteryPowerSource powerSource)
-    {
-        _currentState = new BatteryReminder.Core.Models.BatteryState
-        {
-            ChargeLevel = (int)(chargeLevel * 100),
-            PowerSource = MapPowerSource(powerSource),
-            LastUpdated = DateTime.UtcNow
-        };
-
-        StateChanged?.Invoke(this, _currentState);
-    }
-
-    private static string MapPowerSource(BatteryPowerSource source)
-    {
-        return source switch
-        {
-            BatteryPowerSource.Battery => "Battery",
-            BatteryPowerSource.AC => "AC",
-            BatteryPowerSource.Usb => "AC",
-            BatteryPowerSource.Wireless => "AC",
-            _ => "Unknown"
-        };
+        var s = CurrentState;
+        StateChanged?.Invoke(this, s);
     }
 
     public void Dispose()
