@@ -14,6 +14,40 @@ public class DatabaseService : IDatabaseService
         var dbPath = Path.Combine(FileSystem.AppDataDirectory, "batteryreminder.db3");
         _database = new SQLiteAsyncConnection(dbPath);
         _database.CreateTableAsync<AppSettings>().Wait();
+        
+        // FIX 1: Idempotent column migration - run after table creation
+        MigrateSchema();
+    }
+
+    private void MigrateSchema()
+    {
+        try
+        {
+            _database.ExecuteAsync("ALTER TABLE AppSettings ADD COLUMN MinimizeToTray INTEGER NOT NULL DEFAULT 1").Wait();
+            Console.WriteLine("[DB] Migration added MinimizeToTray column");
+        }
+        catch (SQLite.SQLiteException ex) when (ex.Message.Contains("duplicate column"))
+        {
+            // Column already exists - swallow
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[DB] Migration failed for MinimizeToTray: {ex.Message}");
+        }
+
+        try
+        {
+            _database.ExecuteAsync("ALTER TABLE AppSettings ADD COLUMN LaunchAtStartup INTEGER NOT NULL DEFAULT 0").Wait();
+            Console.WriteLine("[DB] Migration added LaunchAtStartup column");
+        }
+        catch (SQLite.SQLiteException ex) when (ex.Message.Contains("duplicate column"))
+        {
+            // Column already exists - swallow
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[DB] Migration failed for LaunchAtStartup: {ex.Message}");
+        }
     }
 
     public async Task<AppSettings> GetSettingsAsync()
@@ -27,7 +61,9 @@ public class DatabaseService : IDatabaseService
                 IsMonitoringEnabled = true,
                 ShowDesktopNotification = true,
                 PlaySound = false,
-                CooldownMinutes = 5
+                CooldownMinutes = 5,
+                MinimizeToTray = true,
+                LaunchAtStartup = false
             };
             await _database.InsertAsync(settings);
         }

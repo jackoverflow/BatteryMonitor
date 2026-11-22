@@ -6,6 +6,8 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 using BatteryReminder.App.Platforms.Windows.Services;
+using BatteryReminder.App.Services;
+using BatteryReminder.Core.Services;
 using H.NotifyIcon;
 using Microsoft.UI.Xaml.Controls;
 using Windows.Graphics;
@@ -20,6 +22,7 @@ public partial class App : MauiWinUIApplication
     private static Mutex? _singleInstanceMutex;
     private WindowsTrayService? _trayService;
     private TaskbarIcon? _trayIcon;
+    private bool _isReallyExiting;
 
     private const string AppUserModelId = "BatteryReminder.App";
 
@@ -77,6 +80,50 @@ public partial class App : MauiWinUIApplication
 
         // Initialize the native H.NotifyIcon TaskbarIcon (basic version without context menu)
         InitializeNativeTrayIcon();
+
+        // Subscribe to window closing for minimize-to-tray behavior
+        SubscribeToWindowClosing();
+    }
+
+    private void SubscribeToWindowClosing()
+    {
+        try
+        {
+            var win = Microsoft.Maui.Controls.Application.Current?.Windows?.FirstOrDefault();
+            if (win != null)
+            {
+                var platformWin = win.Handler?.PlatformView as Microsoft.UI.Xaml.Window;
+                var appWin = platformWin?.AppWindow;
+                if (appWin != null)
+                {
+                    appWin.Closing += OnWindowClosing;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[Window] Failed to subscribe to Closing: {ex.Message}");
+        }
+    }
+
+    private void OnWindowClosing(AppWindow sender, AppWindowClosingEventArgs args)
+    {
+        try
+        {
+            var cache = Microsoft.Maui.Controls.Application.Current?.Handler?.MauiContext?.Services.GetService<ISettingsCache>();
+            var winSvc = Microsoft.Maui.Controls.Application.Current?.Handler?.MauiContext?.Services.GetService<IWindowService>();
+            
+            if (cache?.Current?.MinimizeToTray == true && !_isReallyExiting)
+            {
+                args.Cancel = true;
+                winSvc?.Hide();
+                Console.WriteLine("[Tray] Close cancelled, hiding to tray");
+            }
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[Window] Closing handler error: {ex.Message}");
+        }
     }
 
     private void ConfigureNativeWindow()

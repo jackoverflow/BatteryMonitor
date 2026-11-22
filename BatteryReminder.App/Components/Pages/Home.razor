@@ -10,6 +10,7 @@
 @inject INotificationService NotificationService
 @inject IStartupService StartupService
 @inject IToastLogger ToastLogger
+@inject ISettingsCache SettingsCache
 
 @if (!string.IsNullOrEmpty(_notificationError))
 {
@@ -101,12 +102,12 @@
 
             <div class="row">
                 <label>Minimize to Tray</label>
-                <span class="switch"><input type="checkbox" @bind="_settings.MinimizeToTray" /><span class="sl"></span></span>
+                <span class="switch"><input type="checkbox" checked="@_settings.MinimizeToTray" @onchange="OnMinimizeToTrayChanged" /><span class="sl"></span></span>
             </div>
 
             <div class="row">
                 <label>Launch at Startup</label>
-                <span class="switch"><input type="checkbox" @bind="_settings.LaunchAtStartup" /><span class="sl"></span></span>
+                <span class="switch"><input type="checkbox" checked="@_settings.LaunchAtStartup" @onchange="OnLaunchAtStartupChanged" /><span class="sl"></span></span>
             </div>
 
             <div class="btn-row">
@@ -114,6 +115,13 @@
                     @(_isSaving ? "Saving..." : "Save")
                 </button>
             </div>
+            
+            @if (_lastSavedReadback != null)
+            {
+                <div class="muted" style="margin-top:8px;">
+                    Saved readback → MinTray: @_lastSavedReadback?.MinimizeToTray, Launch: @_lastSavedReadback?.LaunchAtStartup
+                </div>
+            }
         }
     </div>
 }
@@ -144,6 +152,9 @@ else
     private bool _isPluggedIn => _currentPowerSource == "AC";
     private DateTime _lastUpdated = DateTime.UtcNow;
     private string? _lastPowerSource;
+    
+    // FIX 2: Persistence readback field
+    private AppSettings? _lastSavedReadback;
 
     protected override async Task OnInitializedAsync()
     {
@@ -151,6 +162,18 @@ else
         {
             _initError = null;
             _settings = await DatabaseService.GetSettingsAsync();
+            SettingsCache.Update(_settings);
+            
+            // FIX 4: Wire launch-at-startup behavior on startup
+            try
+            {
+                await StartupService.SetLaunchAtStartupAsync(_settings.LaunchAtStartup);
+                ToastLogger.Log($"[Startup] SetLaunchAtStartupAsync({_settings.LaunchAtStartup}) on init");
+            }
+            catch (Exception ex)
+            {
+                ToastLogger.Log($"[Startup] SetLaunchAtStartupAsync failed on init: {ex.Message}");
+            }
             
             BatteryService.StateChanged += OnBatteryStateChanged;
             BatteryService.StartMonitoring();
@@ -304,6 +327,18 @@ else
         }
     }
 
+    private void OnMinimizeToTrayChanged(ChangeEventArgs e)
+    {
+        _settings.MinimizeToTray = (bool)e.Value;
+        ToastLogger.Log($"[UI] MinimizeToTray -> {_settings.MinimizeToTray}");
+    }
+
+    private void OnLaunchAtStartupChanged(ChangeEventArgs e)
+    {
+        _settings.LaunchAtStartup = (bool)e.Value;
+        ToastLogger.Log($"[UI] LaunchAtStartup -> {_settings.LaunchAtStartup}");
+    }
+
     private async Task HandleSave()
     {
         try
@@ -313,7 +348,13 @@ else
             await DatabaseService.SaveSettingsAsync(_settings);
             
             // Apply startup setting immediately
-            await StartupService.SetLaunchAtStartupAsync(_settings?.LaunchAtStartup ?? false);
+            await StartupService.SetLaunchAtStartupAsync(_settings.LaunchAtStartup);
+            ToastLogger.Log($"[Startup] SetLaunchAtStartupAsync({_settings.LaunchAtStartup}) on save");
+            
+            // FIX 2: Persistence readback
+            _lastSavedReadback = await DatabaseService.GetSettingsAsync();
+            
+            SettingsCache.Update(_settings);
             
             _showSuccessMessage = true;
             

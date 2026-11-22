@@ -43,6 +43,7 @@ public static class MauiProgram
         builder.Services.AddSingleton<IWindowService, Platforms.Windows.Services.WindowsWindowService>();
         builder.Services.AddSingleton<IStartupService, Platforms.Windows.Services.WindowsStartupService>();
         builder.Services.AddSingleton<IToastLogger, ToastLogger>();
+        builder.Services.AddSingleton<ISettingsCache, SettingsCache>();
         builder.Services.AddTransient<MainPage>();
 
 #if WINDOWS
