@@ -16,19 +16,32 @@ public class MauiBatteryMonitorService : IBatteryMonitorService
     {
         get
         {
-            int level = (int)Math.Round(Battery.Default.ChargeLevel * 100.0);
-            string powerSource = Battery.Default.PowerSource switch
+            try
             {
-                BatteryPowerSource.AC => "AC",
-                BatteryPowerSource.Usb => "AC",
-                _ => "Battery"
-            };
-            return new BatteryReminder.Core.Models.BatteryState
+                int level = (int)Math.Round(Battery.Default.ChargeLevel * 100.0);
+                string powerSource = Battery.Default.PowerSource switch
+                {
+                    BatteryPowerSource.AC => "AC",
+                    BatteryPowerSource.Usb => "AC",
+                    _ => "Battery"
+                };
+                return new BatteryReminder.Core.Models.BatteryState
+                {
+                    ChargeLevel = level,
+                    PowerSource = powerSource,
+                    LastUpdated = DateTime.Now
+                };
+            }
+            catch (FeatureNotSupportedException)
             {
-                ChargeLevel = level,
-                PowerSource = powerSource,
-                LastUpdated = DateTime.Now
-            };
+                // Return -1 to signal unsupported hardware (e.g., desktop/VM)
+                return new BatteryReminder.Core.Models.BatteryState
+                {
+                    ChargeLevel = -1,
+                    PowerSource = "Unsupported",
+                    LastUpdated = DateTime.Now
+                };
+            }
         }
     }
 

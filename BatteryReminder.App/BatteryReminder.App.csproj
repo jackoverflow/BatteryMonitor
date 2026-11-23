@@ -82,4 +82,11 @@
       <ProjectReference Include="..\BatteryReminder.Core\BatteryReminder.Core.csproj" />
     </ItemGroup>
 
+    <!-- Prevent .razor files from being compiled as C# files (they're compiled by Razor SDK) -->
+    <ItemGroup>
+      <None Include="Components\**\*.razor" />
+      <Compile Remove="Components\**\*.razor" />
+      <Content Include="Components\**\*.razor" />
+    </ItemGroup>
+
 </Project>
