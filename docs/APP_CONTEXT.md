@@ -79,7 +79,7 @@ Clean separation between platform-agnostic core logic (`.NET 8` class library) a
 ### Data Flow
 ```
 Battery.BatteryInfoChanged (MAUI) 
-  → MauiBatteryMonitorService.UpdateState() 
+  → MauiBatteryMonitorService.CurrentState (live getter) 
   → StateChanged event 
   → Home.razor.OnBatteryStateChanged() 
   → ReminderStateService.EvaluateState() 
@@ -106,7 +106,7 @@ None implemented. Single-user local desktop utility.
 
 ### Background Jobs or Scheduled Processes
 - Battery monitoring via `Battery.BatteryInfoChanged` event (system-driven)
-- **Documented but not implemented**: 60-second `PeriodicTimer` fallback for sleep/wake jumps
+- **Implemented**: 60-second `PeriodicTimer` fallback in Home.razor PollLoopAsync for sleep/wake jumps
 
 ## 6. Core Domain Concepts
 
@@ -116,7 +116,7 @@ None implemented. Single-user local desktop utility.
 - **Relationships**: Single active record (Id PK)
 - **Business Rules**: 
   - `ThresholdPercentage` default 20, range 5-50 per UI slider
-  - `CooldownMinutes` default 5, range 0-30 per UI slider
+  - `CooldownMinutes` default 5, range 1-30 (0 prevented to avoid toast spam) per UI slider
   - Boolean flags for feature toggles
 - **Status Values**: N/A (configuration only)
 - **Constraints**: SQLite `[DefaultValue]` attributes; no validation attributes on model
@@ -132,7 +132,7 @@ The `ReminderLog` entity was removed as it was unused. The audit trail feature w
 - **Business Rules**: 
   - `ChargeLevel`: 0-100 (from MAUI 0.0-1.0)
   - `PowerSource`: "Battery", "AC", or "Unknown"
-  - `LastUpdated`: UTC timestamp
+  - `LastUpdated`: Local timestamp (DateTime.Now)
 - **Constraints**: Plain C# class, no persistence attributes
 
 ### EvaluationResult (Enum)
@@ -180,7 +180,7 @@ The `ReminderLog` entity was removed as it was unused. The audit trail feature w
   - `BatteryReminder.Core/Services/ReminderStateService.cs`
   - `BatteryReminder.App/Services/WindowsNotificationService.cs`
   - `BatteryReminder.App/Components/Pages/Home.razor`
-- **Relevant Tests**: `BatteryReminder.Core.Tests/Services/ReminderStateServiceTests.cs` (17 tests)
+- **Relevant Tests**: `BatteryReminder.Core.Tests/Services/ReminderStateServiceTests.cs` (18 tests)
 
 ### Workflow: Settings Persistence
 - **Actor**: User
@@ -228,7 +228,7 @@ The `ReminderLog` entity was removed as it was unused. The audit trail feature w
 | **Database File** | `batteryreminder.db3` in `FileSystem.AppDataDirectory` |
 | **Important Tables** | `AppSettings` (config) |
 | **Relationships** | None |
-| **Migrations** | None (code-first, `CreateTableAsync` on init) |
+| **Migrations** | Idempotent `ALTER TABLE ADD COLUMN` migration for `MinimizeToTray`/`LaunchAtStartup` on init |
 | **Data-Access Classes** | `DatabaseService` (singleton, `IDatabaseService`) |
 | **Transactions** | None explicit; individual async operations |
 | **Soft Deletion** | None |
@@ -285,7 +285,7 @@ The `ReminderLog` entity was removed as it was unused. The audit trail feature w
 | Build Command | `dotnet build BatteryReminder.App/BatteryReminder.App.csproj -f net10.0-windows10.0.19041.0` |
 | Required Environment | .NET 10 SDK, Windows 10.0.17763+ for Windows target |
 | Known Test Limitations | 
-  - Only Core state machine tested (17 tests)
+  - Only Core state machine tested (18 tests)
   - No UI, integration, or platform service tests
   - No test for `FakeBatteryMonitorService`
   - No test for notification service, database service, or tray/window services |
@@ -296,7 +296,7 @@ The `ReminderLog` entity was removed as it was unused. The audit trail feature w
 |------|---------|-------|
 | Install dependencies | `dotnet restore` | Implicit in build |
 | Start development server | N/A (desktop app) | Use `dotnet run` |
-| Run tests | `dotnet test BatteryReminder.Core.Tests/BatteryReminder.Core.Tests.csproj` | 17 tests, ~30ms |
+| Run tests | `dotnet test BatteryReminder.Core.Tests/BatteryReminder.Core.Tests.csproj` | 18 tests, ~30ms |
 | Run linting | N/A | Not configured |
 | Run type checking | N/A | Not configured |
 | Build project (Windows) | `dotnet build BatteryReminder.App/BatteryReminder.App.csproj -f net10.0-windows10.0.19041.0` | Primary target |
@@ -329,7 +329,7 @@ No environment variables are used or documented. All configuration is in SQLite 
 | `BatteryReminder.App/MauiProgram.cs` | DI registrations (all singletons) | New services, registration changes |
 | `BatteryReminder.App/Platforms/Windows/Services/WindowsWindowService.cs` | WinUI `AppWindow.Hide()`/`Show()` | Window visibility |
 | `BatteryReminder.App/Platforms/Windows/Services/WindowsStartupService.cs` | Registry `HKCU\...\Run` management | Startup toggle |
-| `BatteryReminder.Core.Tests/Services/ReminderStateServiceTests.cs` | 17 state machine tests | Test coverage for new rules |
+| `BatteryReminder.Core.Tests/Services/ReminderStateServiceTests.cs` | 18 state machine tests | Test coverage for new rules |
 | `docs/APP_CONTEXT.md` | This document | Before any task |
 
 ## 15. Known Limitations and Technical Debt
@@ -339,8 +339,8 @@ No environment variables are used or documented. All configuration is in SQLite 
 | H.NotifyIcon v2.4.1 lacks ContextMenu/ContextFlyout | `App.xaml.cs` uses only `DoubleClickCommand` | Users must double-click tray icon; no right-click menu | Tray UX | No |
 | Toast AUMID shortcut incomplete | `SetShortcutAppUserModelId` doesn't set `System.AppUserModel.ID` on `.lnk` | Toast may fail on fresh installs | Notification reliability | No |
 | Nullability warnings (CS8600/8602/8618/8622) | Build output shows 15+ warnings | Potential NRE at runtime | Services, Razor, WinUI | No |
-| PeriodicTimer fallback not implemented | `APP_CONTEXT.md` documents 60s fallback | Sleep/wake battery jumps missed | Battery monitoring accuracy | No |
-| Hardware unsupported not handled | `APP_CONTEXT.md` mentions graceful disable | App may crash on desktops/VMs | Battery monitoring | No |
+| **RESOLVED**: 60s PeriodicTimer implemented in Home.razor | `APP_CONTEXT.md` documents 60s fallback | Sleep/wake battery jumps missed | Battery monitoring accuracy | No |
+| **RESOLVED**: CurrentState try/catch returns -1/'Unsupported', UI guards it | `APP_CONTEXT.md` mentions graceful disable | App may crash on desktops/VMs | Battery monitoring | No |
 | No CI/CD pipeline | No GitHub Actions, no build validation | Undetected regressions | All changes | No |
 | APP_CONTEXT.md outdated | References deleted files (`Settings.razor`, `NavMenu.razor`), old slider ranges | Misleading for AI assistants | Documentation accuracy | No |
 
@@ -394,8 +394,6 @@ The following features are planned but not yet implemented. AI assistants should
 
 | Feature | Description | Priority | Related Files |
 |---------|-------------|----------|---------------|
-| **PeriodicTimer Fallback** | 60-second `PeriodicTimer` to catch battery changes missed during sleep/hibernation | High | `Home.razor`, `MauiBatteryMonitorService.cs` |
-| **Hardware Unsupported Handling** | Graceful degradation when `Battery.ChargeLevel` returns -1 (desktops/VMs) | High | `MauiBatteryMonitorService.cs`, `Home.razor` |
 | **CI/CD Pipeline** | GitHub Actions for build, test, and validation on PR/merge | High | `.github/workflows/` (to be created) |
 | **Tray Context Menu** | Right-click menu on tray icon (requires H.NotifyIcon upgrade or native MenuFlyout) | Medium | `Platforms/Windows/App.xaml.cs`, `WindowsTrayService.cs` |
 | **Audit Log UI** | View `ReminderLog` entries in Settings or separate page | Low | `Home.razor`, `DatabaseService.cs` |
@@ -405,11 +403,10 @@ The following features are planned but not yet implemented. AI assistants should
 
 AI assistants must load context in this priority order to avoid contradictory advice:
 
-1. **`ARCHITECTURE.md`** — Architectural boundaries, dependency rules, invariants, extension guidelines
-2. **`APP_CONTEXT.md`** — Project identity, tech stack, repo structure, commands, known limitations
-3. **Relevant source files** — Only the files directly relevant to the current task
+1. **`APP_CONTEXT.md`** — Project identity, tech stack, repo structure, commands, known limitations
+2. **Relevant source files** — Only the files directly relevant to the current task
 
-Do not skip to source files without reading both context documents first.
+Do not skip to source files without reading the context document first.
 
 ## 21. Issue Tracker for Inconsistencies
 
@@ -435,7 +432,7 @@ Known inconsistencies and documentation debts are tracked in the project issue t
 
 ### Facts Verified from Repository
 - All projects build successfully (`dotnet build` passes)
-- 17 Core unit tests pass (`dotnet test` passes)
+- 18 Core unit tests pass (`dotnet test` passes)
 - Architecture matches: Core (net8.0) + App (net10.0) separation
 - DI registrations in `MauiProgram.cs` match service implementations
 - Single-page dashboard (`Home.razor`) with battery status + settings
