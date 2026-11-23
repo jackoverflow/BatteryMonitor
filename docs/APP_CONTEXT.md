@@ -56,10 +56,10 @@ BattMon/
 ├── BatteryReminder.Core.csproj
 ├── BatteryReminder.App.csproj
 ├── BatteryReminder.Core.Tests.csproj
-└── BattMon.slnx                       # Solution file (references missing BattMon.csproj)
+└── BattMon.slnx                       # Solution file (BatteryReminder.App + Core + Core.Tests)
 ```
 
-**Note**: Duplicate `Platforms/`, `App.xaml.cs`, `MauiProgram.cs` exist at root level but `BatteryReminder.App/` versions are the active ones used by the project.
+**Note**: Duplicate `Platforms/`, `App.xaml.cs`, `MauiProgram.cs`, `Components/`, `wwwroot/`, and `Resources/` exist at root level as a complete legacy MAUI template app (`BattMon.csproj`, `RootNamespace=BattMon`). `BatteryReminder.App/` versions are the active ones. `BattMon.slnx` references only `BatteryReminder.App`, `BatteryReminder.Core`, and `BatteryReminder.Core.Tests`; `BattMon.csproj` remains on disk but is no longer built by the solution.
 
 ## 5. Architecture Overview
 
@@ -90,7 +90,7 @@ Battery.BatteryInfoChanged (MAUI)
 
 ### Business Rule Location
 - **Core**: `ReminderStateService.EvaluateState()` — anti-spam, cooldown, cycle management
-- **App**: `MauiBatteryMonitorService.MapPowerSource()` — MAUI enum to string mapping
+- **App**: inline `PowerSource` switch expression in `MauiBatteryMonitorService.CurrentState` — MAUI enum to `"AC"`/`"Battery"` mapping (no `MapPowerSource()` method exists)
 
 ### Validation Location
 - **Core**: State machine enforces alert conditions
@@ -131,7 +131,9 @@ The `ReminderLog` entity was removed as it was unused. The audit trail feature w
 - **Relationships**: Transient runtime object from battery service
 - **Business Rules**: 
   - `ChargeLevel`: 0-100 (from MAUI 0.0-1.0)
-  - `PowerSource`: "Battery", "AC", or "Unknown"
+  - `PowerSource`: `"AC"` or `"Battery"` only — `MauiBatteryMonitorService` collapses `BatteryPowerSource.AC` and `Usb` to `"AC"` and every other value, including `Unknown` and `Unsupported`, to `"Battery"`
+  - The `FeatureNotSupportedException` path (desktop/VM with no battery) bypasses the mapping and returns `"Unsupported"` with `ChargeLevel = -1`
+  - `"Unknown"` is only the `BatteryState` property initializer default; `MauiBatteryMonitorService` always overwrites it, so no runtime value reaches the UI as `"Unknown"`
   - `LastUpdated`: Local timestamp (DateTime.Now)
 - **Constraints**: Plain C# class, no persistence attributes
 
@@ -216,9 +218,15 @@ The `ReminderLog` entity was removed as it was unused. The audit trail feature w
   2. Close requested → `IWindowService.Hide()` if `MinimizeToTray` enabled
   3. `WindowsWindowService` uses `AppWindow.Hide()`/`Show()`
 - **Expected Result**: Window hides to tray, double-click restores
+- **Important Validations**: `MinimizeToTray` is read from `ISettingsCache` (populated by `Home.razor` on load and on save), not from the database, in the close handler
+- **Failure Cases**:
+  - **There is no reachable way to exit the application from the UI or the tray while `MinimizeToTray` is true (the default).** `App.xaml.cs` guards the close interception with `_isReallyExiting`, but that field is never assigned anywhere (`warning CS0649: Field 'App._isReallyExiting' is never assigned to`), `TaskbarIcon` is configured with `ToolTipText`, `IconSource`, and `DoubleClickCommand` only, and `MainPage`'s `ShowWindowCommand`/`ExitCommand` are defined but bound by nothing (`MainPage.xaml` hosts only the `BlazorWebView`). Stopping the app requires killing the process.
+  - `WindowsTrayService.Initialize()` is a placeholder (its body is a comment); the real tray setup is `InitializeNativeTrayIcon()` called from `OnLaunched`, so injecting the service has no effect.
+  - `MinimizeToTray` disabled → close proceeds normally (`args.Cancel` stays false).
 - **Relevant Files**:
   - `BatteryReminder.App/Platforms/Windows/App.xaml.cs`
   - `BatteryReminder.App/Platforms/Windows/Services/WindowsWindowService.cs`
+  - `BatteryReminder.App/Services/SettingsCache.cs`
 
 ## 8. Data and Persistence
 
@@ -299,7 +307,8 @@ The `ReminderLog` entity was removed as it was unused. The audit trail feature w
 | Run tests | `dotnet test BatteryReminder.Core.Tests/BatteryReminder.Core.Tests.csproj` | 18 tests, ~30ms |
 | Run linting | N/A | Not configured |
 | Run type checking | N/A | Not configured |
-| Build project (Windows) | `dotnet build BatteryReminder.App/BatteryReminder.App.csproj -f net10.0-windows10.0.19041.0` | Primary target |
+| Build project (Windows) | `dotnet build BatteryReminder.App/BatteryReminder.App.csproj -f net10.0-windows10.0.19041.0` | Primary target. Prefer this over `dotnet build BattMon.slnx`, which also builds the Android/iOS/MacCatalyst targets of the same project |
+| Validate solution contents | `dotnet sln BattMon.slnx list` | Should list only `BatteryReminder.App`, `BatteryReminder.Core.Tests`, `BatteryReminder.Core` |
 | Run app (Windows) | `dotnet run --project BatteryReminder.App/BatteryReminder.App.csproj -f net10.0-windows10.0.19041.0` | From repo root |
 | Run migrations | N/A | SQLite code-first, no migrations |
 | Seed data | N/A | `DatabaseService.GetSettingsAsync()` creates defaults |
@@ -337,6 +346,8 @@ No environment variables are used or documented. All configuration is in SQLite 
 | Description | Evidence | Risk | Affected Area | Blocks New Work |
 |-------------|----------|------|---------------|-----------------|
 | H.NotifyIcon v2.4.1 lacks ContextMenu/ContextFlyout | `App.xaml.cs` uses only `DoubleClickCommand` | Users must double-click tray icon; no right-click menu | Tray UX | No |
+| **No exit path when MinimizeToTray is on** — `_isReallyExiting` is declared but never assigned, and no Exit command exists anywhere | `Platforms/Windows/App.xaml.cs:25` (+ `warning CS0649` in build output), `:109-127`, `InitializeNativeTrayIcon()` `:171-192`; `MainPage.xaml.cs:33-34` commands unbound | Close is always cancelled and hidden; the app can only be stopped by killing the process | Tray / app lifecycle | Yes — blocks any "quit the app" support |
+| `WindowsTrayService` is a no-op placeholder | `Platforms/Windows/Services/WindowsTrayService.cs:25-29` (body is a comment) | Misleading seam; tray work actually happens in `App.xaml.cs` | Tray UX | No |
 | Toast AUMID shortcut incomplete | `SetShortcutAppUserModelId` doesn't set `System.AppUserModel.ID` on `.lnk` | Toast may fail on fresh installs | Notification reliability | No |
 | Nullability warnings (CS8600/8602/8618/8622) | Build output shows 15+ warnings | Potential NRE at runtime | Services, Razor, WinUI | No |
 | **RESOLVED**: 60s PeriodicTimer implemented in Home.razor | `APP_CONTEXT.md` documents 60s fallback | Sleep/wake battery jumps missed | Battery monitoring accuracy | No |
@@ -395,7 +406,7 @@ The following features are planned but not yet implemented. AI assistants should
 | Feature | Description | Priority | Related Files |
 |---------|-------------|----------|---------------|
 | **CI/CD Pipeline** | GitHub Actions for build, test, and validation on PR/merge | High | `.github/workflows/` (to be created) |
-| **Tray Context Menu** | Right-click menu on tray icon (requires H.NotifyIcon upgrade or native MenuFlyout) | Medium | `Platforms/Windows/App.xaml.cs`, `WindowsTrayService.cs` |
+| **Tray Context Menu** | Right-click menu with **Exit** (must set `_isReallyExiting = true` before `Environment.Exit(0)`, otherwise the close handler re-hides the window) and Show. Requires an H.NotifyIcon upgrade or a native `MenuFlyout` | High | `Platforms/Windows/App.xaml.cs`, `WindowsTrayService.cs` |
 | **Audit Log UI** | View `ReminderLog` entries in Settings or separate page | Low | `Home.razor`, `DatabaseService.cs` |
 | **Localization Support** | Resource files for multi-language support | Low | `Resources/`, `Home.razor`, `Settings` components |
 
@@ -441,10 +452,11 @@ Known inconsistencies and documentation debts are tracked in the project issue t
 - Toast notifications use explicit AUMID notifier with `ToastScenario.Reminder`
 - Settings persist to SQLite; startup toggle writes to Registry
 - Single-instance mutex enforced in WinUI `App` constructor
-- Tray icon via `H.NotifyIcon.TaskbarIcon` with double-click restore
+- Tray icon via `H.NotifyIcon.TaskbarIcon` with double-click restore — and **no Exit path** (see §7 Tray workflow failure cases and §15)
+- `BatteryState.PowerSource` values produced by the MAUI service are only `"AC"`, `"Battery"`, or `"Unsupported"` (unsupported-hardware path) — see §6
 
 ### Facts Marked as Unknown
-- Whether `BattMon.csproj` (referenced in `.slnx`) exists or is legacy
+- ~~Whether `BattMon.csproj` (referenced in `.slnx`) exists or is legacy~~ — resolved: it exists as the unused template app and is no longer referenced by `BattMon.slnx`
 - Which `MauiProgram.cs`/`App.xaml.cs` at root level are active (App project versions appear active)
 - Exact toast sound behavior difference between `Audio=null` vs `Audio=Silent`
 - Whether multi-monitor DPI scaling affects window centering
@@ -460,12 +472,12 @@ Known inconsistencies and documentation debts are tracked in the project issue t
 - `APP_CONTEXT.md` references deleted `Settings.razor` and `NavMenu.razor`
 - Old `APP_CONTEXT.md` shows slider ranges 0-30/1-100; current CSS uses 5-50/0-30
 - `APP_CONTEXT.md` mentions debug panel; removed in current `Home.razor`
-- `BattMon.slnx` references missing `BattMon.csproj`
+- ~~`BattMon.slnx` references missing `BattMon.csproj`~~ — resolved 2026-11-23: the solution now references `BatteryReminder.App`, `BatteryReminder.Core`, and `BatteryReminder.Core.Tests`; `BattMon.csproj` remains on disk, unreferenced
 - Duplicate platform/entry files at root vs `BatteryReminder.App/`
 
 ### Recommended Documentation Updates
 1. Update `APP_CONTEXT.md` (this document) to match current implementation
-2. Remove `BattMon.slnx` or add missing `BattMon.csproj`
+2. ~~Remove `BattMon.slnx` or add missing `BattMon.csproj`~~ — done 2026-11-23: `BattMon.slnx` now points at `BatteryReminder.App` + `BatteryReminder.Core` + `BatteryReminder.Core.Tests`. Remaining option: delete the root-level `BattMon.csproj` template app entirely.
 3. Delete root-level duplicate files or clarify which are active
 4. Document actual slider ranges and current UI structure
 5. Add CI/CD configuration recommendation

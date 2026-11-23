@@ -1,3 +1,5 @@
 <Solution>
-  <Project Path="BattMon.csproj" />
+  <Project Path="BatteryReminder.App/BatteryReminder.App.csproj" />
+  <Project Path="BatteryReminder.Core.Tests/BatteryReminder.Core.Tests.csproj" />
+  <Project Path="BatteryReminder.Core/BatteryReminder.Core.csproj" />
 </Solution>
