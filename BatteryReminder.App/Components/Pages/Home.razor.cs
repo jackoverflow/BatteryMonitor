@@ -1,3 +1,4 @@
+using System.Threading;
 using CoreModels = BatteryReminder.Core.Models;
 using BatteryReminder.Core.Services;
 using BatteryReminder.App.Services;
@@ -20,24 +21,42 @@ public partial class Home : IDisposable
     private string _notificationError = string.Empty;
     private string _initError = string.Empty;
     private bool _showSuccessMessage;
+    private string _currentPowerSource = "AC";
+    private bool _isInitialized;
+    private CancellationTokenSource? _pollTimerCts;
+    private PeriodicTimer? _pollTimer;
 
     protected override async Task OnInitializedAsync()
     {
+        if (_isInitialized) return; // W2: Prevent re-entrant leaks
+        _isInitialized = true;
+
         try
         {
             _isLoading = true;
             await LoadSettingsAsync();
 
             BatteryService.StateChanged += OnBatteryStateChanged;
-            var current = BatteryService.CurrentState;
-            if (current != null)
+            BatteryService.StartMonitoring();
+
+            // C7: Test hardware support before starting the loop
+            var initialState = BatteryService.CurrentState;
+            if (initialState.ChargeLevel < 0)
             {
-                OnBatteryStateChanged(this, current);
+                _initError = "Battery hardware not supported on this device.";
+                return;
             }
+
+            OnBatteryStateChanged(this, initialState);
+
+            _pollTimerCts = new CancellationTokenSource();
+            _pollTimer = new PeriodicTimer(TimeSpan.FromSeconds(60)); // W5: Match APP_CONTEXT.md 60s spec
+            _ = PollLoopAsync(_pollTimerCts.Token);
         }
         catch (Exception ex)
         {
-            _initError = ex.Message;
+            _initError = $"Failed to initialize monitoring: {ex.Message}";
+            ToastLogger.Log("[Init] " + ex);
         }
         finally
         {
@@ -51,13 +70,87 @@ public partial class Home : IDisposable
         SettingsCache.Update(_settings!);
     }
 
-    private void OnBatteryStateChanged(object? sender, CoreModels.BatteryState state)
+    private void OnBatteryStateChanged(object? sender, CoreModels.BatteryState s)
     {
-        _batteryState = state;
-        _currentLevel = state.ChargeLevel;
-        _isPluggedIn = state.PowerSource == "AC";
-        _lastUpdated = state.LastUpdated;
-        _isAlertState = _currentLevel <= (_settings?.ThresholdPercentage ?? 20) && !_isPluggedIn;
+        if (s.ChargeLevel < 0)
+        {
+            InvokeAsync(StateHasChanged);
+            return;
+        }
+
+        // C2: Marshal all updates
+        InvokeAsync(() =>
+        {
+            _batteryState = s;
+            _currentLevel = s.ChargeLevel;
+            _currentPowerSource = s.PowerSource;
+            _isPluggedIn = s.PowerSource == "AC";
+            _lastUpdated = s.LastUpdated;
+            _isAlertState = _currentLevel <= (_settings?.ThresholdPercentage ?? 20) && !_isPluggedIn;
+
+            if (_settings != null && _settings.IsMonitoringEnabled && _settings.ShowDesktopNotification)
+            {
+                var result = ReminderService.EvaluateState(s.ChargeLevel, s.PowerSource, _settings);
+                if (result == EvaluationResult.AlertRequired)
+                {
+                    NotificationService.ShowBatteryAlert(s.ChargeLevel, _settings.ThresholdPercentage, _settings.PlaySound);
+                }
+            }
+
+            StateHasChanged(); // Still update the UI percentage/pill
+        });
+    }
+
+    private async Task PollLoopAsync(CancellationToken ct)
+    {
+        try
+        {
+            while (await _pollTimer!.WaitForNextTickAsync(ct))
+            {
+                if (ct.IsCancellationRequested) break; // W3: Use CT instead of volatile bool
+
+                try
+                {
+                    var s = BatteryService.CurrentState;
+
+                    // C6: Handle unsupported hardware mid-flight
+                    if (s.ChargeLevel < 0)
+                    {
+                        await InvokeAsync(StateHasChanged);
+                        break;
+                    }
+
+                    // C5: Gate evaluation entirely if monitoring or notifications are disabled
+                    if (_settings != null && _settings.IsMonitoringEnabled && _settings.ShowDesktopNotification)
+                    {
+                        var result = ReminderService.EvaluateState(s.ChargeLevel, s.PowerSource, _settings);
+                        if (result == EvaluationResult.AlertRequired)
+                        {
+                            NotificationService.ShowBatteryAlert(s.ChargeLevel, _settings.ThresholdPercentage, _settings.PlaySound);
+                        }
+                    }
+
+                    // C2: Marshal ALL state mutations inside InvokeAsync to prevent torn reads
+                    await InvokeAsync(() =>
+                    {
+                        // W4: guarded assignments, one render per tick (the
+                        // "Last updated" timestamp is displayed, so it must refresh).
+                        if (_currentLevel != s.ChargeLevel) _currentLevel = s.ChargeLevel;
+                        if (_currentPowerSource != s.PowerSource) _currentPowerSource = s.PowerSource;
+                        _batteryState = s;
+                        _isPluggedIn = s.PowerSource == "AC";
+                        _lastUpdated = DateTime.Now;
+                        _isAlertState = _currentLevel <= (_settings?.ThresholdPercentage ?? 20) && !_isPluggedIn;
+
+                        StateHasChanged();
+                    });
+                }
+                catch (OperationCanceledException) { break; } // W1: Clean exit
+                catch (Exception ex) { ToastLogger.Log("[PollTick] " + ex); } // Swallow and continue
+            }
+        }
+        catch (OperationCanceledException) { /* Normal shutdown */ }
+        catch (Exception ex) { ToastLogger.Log("[PollLoop] " + ex); }
     }
 
     private void OnMonitoringEnabledChanged(ChangeEventArgs e)
@@ -136,6 +229,10 @@ public partial class Home : IDisposable
 
     public void Dispose()
     {
+        // C3: DO NOT call BatteryService.StopMonitoring(). It's a singleton and other components may need it.
+        _pollTimerCts?.Cancel();
+        _pollTimerCts?.Dispose();
+        _pollTimer?.Dispose();
         BatteryService.StateChanged -= OnBatteryStateChanged;
     }
 }

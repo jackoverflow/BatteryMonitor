@@ -75,13 +75,13 @@
         {
             <div class="slider-row">
                 <label style="min-width:120px">Alert threshold</label>
-                <input type="range" min="5" max="50" step="5" @bind="_settings.ThresholdPercentage" @bind:event="oninput" />
+                <input type="range" min="5" max="50" step="5" @bind="_settings.ThresholdPercentage" />
                 <span class="slider-val">@_settings.ThresholdPercentage%</span>
             </div>
 
             <div class="slider-row">
                 <label style="min-width:120px">Cooldown</label>
-                <input type="range" min="0" max="30" step="1" @bind="_settings.CooldownMinutes" @bind:event="oninput" />
+                <input type="range" min="1" max="30" step="1" @bind="_settings.CooldownMinutes" @bind:event="oninput" />
                 <span class="slider-val">@_settings.CooldownMinutes min</span>
             </div>
 
