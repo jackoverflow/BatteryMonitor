@@ -12,7 +12,7 @@ This document provides a verified baseline context for AI coding assistants work
 | **Description** | A .NET MAUI Blazor Hybrid desktop utility that monitors laptop battery percentage and power state, reminding users to plug in their charger when battery drops to or below a configurable threshold. |
 | **Primary Business Problem** | Laptop users need automated, configurable low-battery reminders with anti-spam logic, startup/tray integration, and persistent settings. |
 | **Primary Users** | Windows 10/11 laptop users (single-user local desktop utility). |
-| **Current Status** | Core functionality implemented and tested. Phases 0-4 complete per original plan. UI consolidated to single-page dashboard. |
+| **Current Status** | v1.1.0 shipped. Core functionality + Unplug Reminder (Battery Health Preservation) implemented and tested. |
 | **Repository Root** | `C:\Users\piole\source\repos\BattMon` |
 
 ## 3. Technology Stack
@@ -117,6 +117,9 @@ None implemented. Single-user local desktop utility.
 - **Business Rules**: 
   - `ThresholdPercentage` default 20, range 5-50 per UI slider
   - `CooldownMinutes` default 5, range 1-30 (0 prevented to avoid toast spam) per UI slider
+  - `UnplugReminderEnabled` default true
+  - `UnplugThresholdPercentage` default 90, range 80-100
+  - `UnplugDurationMinutes` default 120, range 30-360
   - Boolean flags for feature toggles
 - **Status Values**: N/A (configuration only)
 - **Constraints**: SQLite `[DefaultValue]` attributes; no validation attributes on model
@@ -143,6 +146,7 @@ The `ReminderLog` entity was removed as it was unused. The audit trail feature w
 - **Values**: 
   - `NoAction` — conditions not met
   - `AlertRequired` — fire notification (new alert)
+  - `UnplugAlertRequired` — fire unplug reminder notification
   - `AlreadyAlerting` — in cooldown, suppress
   - `StateReset` — cycle ended (AC plugged or charged above threshold)
 
@@ -183,6 +187,16 @@ The `ReminderLog` entity was removed as it was unused. The audit trail feature w
   - `BatteryReminder.App/Services/WindowsNotificationService.cs`
   - `BatteryReminder.App/Components/Pages/Home.razor`
 - **Relevant Tests**: `BatteryReminder.Core.Tests/Services/ReminderStateServiceTests.cs` (18 tests)
+
+### Workflow: Unplug Reminder (Battery Health)
+- **Actor**: System (AC power state) → User
+- **Starting Condition**: App running, Unplug Reminder enabled, PowerSource == "AC", ChargeLevel >= UnplugThresholdPercentage.
+- **Main Steps**:
+  1. `ReminderStateService.EvaluateState()` tracks time above threshold.
+  2. If duration >= `UnplugDurationMinutes` and cooldown elapsed, returns `UnplugAlertRequired`.
+  3. `Home.razor` calls `WindowsNotificationService.ShowUnplugAlert()`.
+  4. Toast appears via AUMID; in-app amber banner displays.
+- **Reset Condition**: Unplugged or level drops below threshold.
 
 ### Workflow: Settings Persistence
 - **Actor**: User
@@ -236,7 +250,7 @@ The `ReminderLog` entity was removed as it was unused. The audit trail feature w
 | **Database File** | `batteryreminder.db3` in `FileSystem.AppDataDirectory` |
 | **Important Tables** | `AppSettings` (config) |
 | **Relationships** | None |
-| **Migrations** | Idempotent `ALTER TABLE ADD COLUMN` migration for `MinimizeToTray`/`LaunchAtStartup` on init |
+| **Migrations** | Idempotent `ALTER TABLE ADD COLUMN` migration for `MinimizeToTray`/`LaunchAtStartup` on init and idempotent `ALTER TABLE` for `UnplugReminderEnabled`, `UnplugThresholdPercentage`, `UnplugDurationMinutes` |
 | **Data-Access Classes** | `DatabaseService` (singleton, `IDatabaseService`) |
 | **Transactions** | None explicit; individual async operations |
 | **Soft Deletion** | None |
@@ -293,7 +307,7 @@ The `ReminderLog` entity was removed as it was unused. The audit trail feature w
 | Build Command | `dotnet build BatteryReminder.App/BatteryReminder.App.csproj -f net10.0-windows10.0.19041.0` |
 | Required Environment | .NET 10 SDK, Windows 10.0.17763+ for Windows target |
 | Known Test Limitations | 
-  - Only Core state machine tested (18 tests)
+  - Only Core state machine tested (23 tests)
   - No UI, integration, or platform service tests
   - No test for `FakeBatteryMonitorService`
   - No test for notification service, database service, or tray/window services |
@@ -304,7 +318,7 @@ The `ReminderLog` entity was removed as it was unused. The audit trail feature w
 |------|---------|-------|
 | Install dependencies | `dotnet restore` | Implicit in build |
 | Start development server | N/A (desktop app) | Use `dotnet run` |
-| Run tests | `dotnet test BatteryReminder.Core.Tests/BatteryReminder.Core.Tests.csproj` | 18 tests, ~30ms |
+| Run tests | `dotnet test BatteryReminder.Core.Tests/BatteryReminder.Core.Tests.csproj` | 23 tests, ~30ms |
 | Run linting | N/A | Not configured |
 | Run type checking | N/A | Not configured |
 | Build project (Windows) | `dotnet build BatteryReminder.App/BatteryReminder.App.csproj -f net10.0-windows10.0.19041.0` | Primary target. Prefer this over `dotnet build BattMon.slnx`, which also builds the Android/iOS/MacCatalyst targets of the same project |
@@ -338,7 +352,7 @@ No environment variables are used or documented. All configuration is in SQLite 
 | `BatteryReminder.App/MauiProgram.cs` | DI registrations (all singletons) | New services, registration changes |
 | `BatteryReminder.App/Platforms/Windows/Services/WindowsWindowService.cs` | WinUI `AppWindow.Hide()`/`Show()` | Window visibility |
 | `BatteryReminder.App/Platforms/Windows/Services/WindowsStartupService.cs` | Registry `HKCU\...\Run` management | Startup toggle |
-| `BatteryReminder.Core.Tests/Services/ReminderStateServiceTests.cs` | 18 state machine tests | Test coverage for new rules |
+| `BatteryReminder.Core.Tests/Services/ReminderStateServiceTests.cs` | 23 state machine tests | Test coverage for new rules |
 | `docs/APP_CONTEXT.md` | This document | Before any task |
 
 ## 15. Known Limitations and Technical Debt
@@ -443,7 +457,7 @@ Known inconsistencies and documentation debts are tracked in the project issue t
 
 ### Facts Verified from Repository
 - All projects build successfully (`dotnet build` passes)
-- 18 Core unit tests pass (`dotnet test` passes)
+- 23 Core unit tests pass (`dotnet test` passes)
 - Architecture matches: Core (net8.0) + App (net10.0) separation
 - DI registrations in `MauiProgram.cs` match service implementations
 - Single-page dashboard (`Home.razor`) with battery status + settings
