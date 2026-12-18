@@ -95,6 +95,13 @@ public partial class Home : IDisposable
                 {
                     NotificationService.ShowBatteryAlert(s.ChargeLevel, _settings.ThresholdPercentage, _settings.PlaySound);
                 }
+                if (result == EvaluationResult.UnplugAlertRequired)
+                {
+                    if (NotificationService is WindowsNotificationService windowsNotificationService)
+                    {
+                        windowsNotificationService.ShowUnplugAlert(s.ChargeLevel);
+                    }
+                }
             }
 
             StateHasChanged(); // Still update the UI percentage/pill
@@ -127,6 +134,13 @@ public partial class Home : IDisposable
                         if (result == EvaluationResult.AlertRequired)
                         {
                             NotificationService.ShowBatteryAlert(s.ChargeLevel, _settings.ThresholdPercentage, _settings.PlaySound);
+                        }
+                        if (result == EvaluationResult.UnplugAlertRequired)
+                        {
+                            if (NotificationService is WindowsNotificationService windowsNotificationService)
+                            {
+                                windowsNotificationService.ShowUnplugAlert(s.ChargeLevel);
+                            }
                         }
                     }
 

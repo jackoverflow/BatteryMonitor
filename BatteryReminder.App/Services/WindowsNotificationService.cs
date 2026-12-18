@@ -50,6 +50,40 @@ public class WindowsNotificationService : INotificationService
         }
     }
 
+    public void ShowUnplugAlert(int chargeLevel)
+    {
+        try
+        {
+            LastError = null;
+            var toastContent = new ToastContent()
+            {
+                Scenario = ToastScenario.Reminder,
+                Visual = new ToastVisual()
+                {
+                    BindingGeneric = new ToastBindingGeneric()
+                    {
+                        Children =
+                        {
+                            new AdaptiveText { Text = "Battery Health Alert" },
+                            new AdaptiveText { Text = $"Battery at {chargeLevel}% for extended period. Unplug to preserve health." }
+                        }
+                    }
+                },
+                Audio = null
+            };
+            var toastXml = toastContent.GetXml();
+            var toastNotification = new ToastNotification(toastXml);
+            var notifier = ToastNotificationManager.CreateToastNotifier(AppUserModelId);
+            notifier.Show(toastNotification);
+            _toastLogger.Log($"[Toast] Unplug Alert shown: {chargeLevel}%");
+        }
+        catch (Exception ex)
+        {
+            LastError = ex.Message;
+            _toastLogger.Log($"[Toast] Unplug Alert failed: {ex}");
+        }
+    }
+
     public void ShowTestNotification()
     {
         try
