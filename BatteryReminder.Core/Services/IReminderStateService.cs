@@ -6,6 +6,7 @@ public enum EvaluationResult
 {
     NoAction,
     AlertRequired,
+    UnplugAlertRequired,
     StateReset,
     AlreadyAlerting
 }
