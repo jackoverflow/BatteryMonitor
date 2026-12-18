@@ -137,8 +137,8 @@ public partial class App : MauiWinUIApplication
                 var appWin = platformWin?.AppWindow;
                 if (appWin != null)
                 {
-                    const int width = 860;
-                    const int height = 640;
+                    const int width = 960;
+                    const int height = 770;
 
                     // Set fixed size
                     appWin.Resize(new SizeInt32(width, height));
