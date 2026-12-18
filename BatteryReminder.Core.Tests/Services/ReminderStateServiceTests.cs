@@ -221,4 +221,68 @@ public class ReminderStateServiceTests
 
         Assert.Equal(EvaluationResult.NoAction, result);
     }
+
+    [Fact]
+    public void EvaluateState_UnplugDisabled_ReturnsNoAction()
+    {
+        var service = new ReminderStateService();
+        var settings = new AppSettings { IsMonitoringEnabled = true, UnplugReminderEnabled = false, UnplugThresholdPercentage = 90, UnplugDurationMinutes = 0 };
+
+        var result = service.EvaluateState(100, "AC", settings);
+
+        Assert.Equal(EvaluationResult.NoAction, result);
+    }
+
+    [Fact]
+    public void EvaluateState_OnBattery_ReturnsNoAction()
+    {
+        var service = new ReminderStateService();
+        var settings = new AppSettings { IsMonitoringEnabled = true, UnplugReminderEnabled = true, UnplugThresholdPercentage = 90, UnplugDurationMinutes = 0 };
+
+        var result = service.EvaluateState(100, "Battery", settings);
+
+        Assert.Equal(EvaluationResult.NoAction, result);
+    }
+
+    [Fact]
+    public void EvaluateState_BelowThreshold_ReturnsNoAction()
+    {
+        var service = new ReminderStateService();
+        var settings = new AppSettings { IsMonitoringEnabled = true, UnplugReminderEnabled = true, UnplugThresholdPercentage = 90, UnplugDurationMinutes = 0 };
+
+        var result = service.EvaluateState(80, "AC", settings);
+
+        Assert.Equal(EvaluationResult.NoAction, result);
+    }
+
+    [Fact]
+    public void EvaluateState_DurationMetAndCooldownZero_ReturnsUnplugAlertRequired()
+    {
+        var service = new ReminderStateService();
+        // Set duration to 0 so it alerts immediately on the second call
+        var settings = new AppSettings { IsMonitoringEnabled = true, UnplugReminderEnabled = true, UnplugThresholdPercentage = 90, UnplugDurationMinutes = 0, CooldownMinutes = 0 };
+
+        // First call initializes the timer
+        service.EvaluateState(100, "AC", settings);
+        // Second call evaluates the duration (0 >= 0) and fires the alert
+        var result = service.EvaluateState(100, "AC", settings);
+
+        Assert.Equal(EvaluationResult.UnplugAlertRequired, result);
+    }
+
+    [Fact]
+    public void EvaluateState_UnplugAlertFiredThenCalledAgain_ReturnsNoActionDueToCooldown()
+    {
+        var service = new ReminderStateService();
+        var settings = new AppSettings { IsMonitoringEnabled = true, UnplugReminderEnabled = true, UnplugThresholdPercentage = 90, UnplugDurationMinutes = 0, CooldownMinutes = 5 };
+
+        // First call initializes timer
+        service.EvaluateState(100, "AC", settings);
+        // Second call fires the alert
+        service.EvaluateState(100, "AC", settings);
+        // Third call immediately after should be blocked by the 5-minute cooldown
+        var result = service.EvaluateState(100, "AC", settings);
+
+        Assert.Equal(EvaluationResult.NoAction, result);
+    }
 }
