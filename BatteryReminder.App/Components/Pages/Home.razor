@@ -56,6 +56,12 @@
                 <span>⚠</span> Plug in your charger
             </div>
         }
+        @if (_isUnplugAlerting)
+        {
+            <div class="alert-banner" style="background-color: #fff3cd; color: #856404; border: 1px solid #ffeeba;">
+                <span>⚡</span> Battery full for extended period. Unplug to preserve health.
+            </div>
+        }
     }
     else
     {
@@ -110,6 +116,21 @@
                 <label class="switch"><input type="checkbox" checked="@_settings.LaunchAtStartup" @onchange="OnLaunchAtStartupChanged" /><span class="sl"></span></label>
             </div>
 
+            <div class="setting-row">
+                <label>Unplug Reminder</label>
+                <input type="checkbox" class="switch" @bind="_settings.UnplugReminderEnabled" />
+            </div>
+            <div class="setting-row">
+                <label>Unplug Threshold</label>
+                <input type="range" min="80" max="100" @bind="_settings.UnplugThresholdPercentage" />
+                <span>@_settings.UnplugThresholdPercentage%</span>
+            </div>
+            <div class="setting-row">
+                <label>Unplug Duration</label>
+                <input type="range" min="30" max="360" @bind="_settings.UnplugDurationMinutes" />
+                <span>@_settings.UnplugDurationMinutes min</span>
+            </div>
+
             <div class="btn-row">
                 <button type="button" class="btn" @onclick="HandleSave" disabled="@_isSaving">
                     @(_isSaving ? "Saving..." : "Save")
@@ -131,4 +152,8 @@ else
         <h3 class="card-title">Settings</h3>
         <div class="muted" style="text-align:center;padding:20px">Loading settings...</div>
     </div>
+}
+
+@code {
+    private bool _isUnplugAlerting;
 }
