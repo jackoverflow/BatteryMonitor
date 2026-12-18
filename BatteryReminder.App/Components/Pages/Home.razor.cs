@@ -25,6 +25,7 @@ public partial class Home : IDisposable
     private bool _isInitialized;
     private CancellationTokenSource? _pollTimerCts;
     private PeriodicTimer? _pollTimer;
+    private bool _isUnplugAlerting; // <-- ADDED: Missing field declaration
 
     protected override async Task OnInitializedAsync()
     {
@@ -97,10 +98,15 @@ public partial class Home : IDisposable
                 }
                 if (result == EvaluationResult.UnplugAlertRequired)
                 {
-                    if (NotificationService is WindowsNotificationService windowsNotificationService)
+                    _isUnplugAlerting = true;
+                    if (NotificationService is WindowsNotificationService wns)
                     {
-                        windowsNotificationService.ShowUnplugAlert(s.ChargeLevel);
+                        wns.ShowUnplugAlert(s.ChargeLevel);
                     }
+                }
+                else
+                {
+                    _isUnplugAlerting = false; // <-- ADDED: Clear flag when no unplug alert
                 }
             }
 
@@ -137,10 +143,15 @@ public partial class Home : IDisposable
                         }
                         if (result == EvaluationResult.UnplugAlertRequired)
                         {
+                            _isUnplugAlerting = true; // <-- ADDED: Set flag when unplug alert fires
                             if (NotificationService is WindowsNotificationService windowsNotificationService)
                             {
                                 windowsNotificationService.ShowUnplugAlert(s.ChargeLevel);
                             }
+                        }
+                        else
+                        {
+                            _isUnplugAlerting = false; // <-- ADDED: Clear flag when no unplug alert
                         }
                     }
 
@@ -204,6 +215,14 @@ public partial class Home : IDisposable
         if (_settings != null)
         {
             _settings.LaunchAtStartup = (bool?)e.Value == true;
+        }
+    }
+
+    private void OnUnplugReminderEnabledChanged(ChangeEventArgs e) // <-- ADDED: Handler for new toggle
+    {
+        if (_settings != null)
+        {
+            _settings.UnplugReminderEnabled = (bool?)e.Value == true;
         }
     }
 

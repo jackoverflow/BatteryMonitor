@@ -49,28 +49,32 @@ public class DatabaseService : IDatabaseService
             Console.WriteLine($"[DB] Migration failed for LaunchAtStartup: {ex.Message}");
         }
 
+        // FIX 2: Catching generic Exception because .Wait() wraps errors in AggregateException
         try
         {
             _database.ExecuteAsync("ALTER TABLE AppSettings ADD COLUMN UnplugReminderEnabled INTEGER NOT NULL DEFAULT 1").Wait();
         }
-        catch (SQLite.SQLiteException)
+        catch (Exception)
         {
+            // Swallow duplicate column or AggregateException
         }
 
         try
         {
             _database.ExecuteAsync("ALTER TABLE AppSettings ADD COLUMN UnplugThresholdPercentage INTEGER NOT NULL DEFAULT 90").Wait();
         }
-        catch (SQLite.SQLiteException)
+        catch (Exception)
         {
+            // Swallow duplicate column or AggregateException
         }
 
         try
         {
             _database.ExecuteAsync("ALTER TABLE AppSettings ADD COLUMN UnplugDurationMinutes INTEGER NOT NULL DEFAULT 120").Wait();
         }
-        catch (SQLite.SQLiteException)
+        catch (Exception)
         {
+            // Swallow duplicate column or AggregateException
         }
     }
 
@@ -87,7 +91,11 @@ public class DatabaseService : IDatabaseService
                 PlaySound = false,
                 CooldownMinutes = 5,
                 MinimizeToTray = true,
-                LaunchAtStartup = false
+                LaunchAtStartup = false,
+                // Explicitly setting defaults for the new Phase 5 properties
+                UnplugReminderEnabled = true,
+                UnplugThresholdPercentage = 90,
+                UnplugDurationMinutes = 120
             };
             await _database.InsertAsync(settings);
         }

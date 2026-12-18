@@ -116,9 +116,12 @@
                 <label class="switch"><input type="checkbox" checked="@_settings.LaunchAtStartup" @onchange="OnLaunchAtStartupChanged" /><span class="sl"></span></label>
             </div>
 
-            <div class="setting-row">
+            <div class="row">
                 <label>Unplug Reminder</label>
-                <input type="checkbox" class="switch" @bind="_settings.UnplugReminderEnabled" />
+                <label class="switch">
+                    <input type="checkbox" checked="@_settings.UnplugReminderEnabled" @onchange="OnUnplugReminderEnabledChanged" />
+                    <span class="sl"></span>
+                </label>
             </div>
             <div class="setting-row">
                 <label>Unplug Threshold</label>
@@ -155,5 +158,5 @@ else
 }
 
 @code {
-    private bool _isUnplugAlerting;
+
 }
