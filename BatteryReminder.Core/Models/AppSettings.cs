@@ -29,4 +29,8 @@ public class AppSettings
 
     [DefaultValue(false)]
     public bool LaunchAtStartup { get; set; }
+
+    public bool UnplugReminderEnabled { get; set; } = true;
+    public int UnplugThresholdPercentage { get; set; } = 90;
+    public int UnplugDurationMinutes { get; set; } = 120;
 }

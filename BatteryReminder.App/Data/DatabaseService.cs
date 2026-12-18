@@ -48,6 +48,30 @@ public class DatabaseService : IDatabaseService
         {
             Console.WriteLine($"[DB] Migration failed for LaunchAtStartup: {ex.Message}");
         }
+
+        try
+        {
+            _database.ExecuteAsync("ALTER TABLE AppSettings ADD COLUMN UnplugReminderEnabled INTEGER NOT NULL DEFAULT 1").Wait();
+        }
+        catch (SQLite.SQLiteException)
+        {
+        }
+
+        try
+        {
+            _database.ExecuteAsync("ALTER TABLE AppSettings ADD COLUMN UnplugThresholdPercentage INTEGER NOT NULL DEFAULT 90").Wait();
+        }
+        catch (SQLite.SQLiteException)
+        {
+        }
+
+        try
+        {
+            _database.ExecuteAsync("ALTER TABLE AppSettings ADD COLUMN UnplugDurationMinutes INTEGER NOT NULL DEFAULT 120").Wait();
+        }
+        catch (SQLite.SQLiteException)
+        {
+        }
     }
 
     public async Task<AppSettings> GetSettingsAsync()
